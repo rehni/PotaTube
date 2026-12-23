@@ -1,0 +1,6 @@
+*.txt text eol=lf
+*.lua text eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.dll binary

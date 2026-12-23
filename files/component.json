@@ -1,0 +1,8 @@
+{
+  "name": "app",
+  "version": "1.0.0",
+  "run": "PlayerApp.exe",
+  "args": "",
+  "tools": ["mpv", "deno", "yt-dlp"],
+  "repository": "rehni/PotaTube"
+}
