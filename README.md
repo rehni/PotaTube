@@ -179,7 +179,7 @@ English · Čeština · Slovenčina · Deutsch · Français · Español · Portu
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/player.jpg" alt="The player: title at the top, big pause button, progress bar, volume slider"><br><sub><b>The player.</b> Big controls that appear when the mouse moves. Arrows seek and change the volume, <kbd>Space</kbd> pauses, <kbd>M</kbd> mutes. <i>Film: <a href="https://peach.blender.org">Big Buck Bunny</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</i></sub></td>
+<td width="50%"><img src="docs/screenshots/player.jpg" alt="The player: title at the top, big pause button, progress bar, volume slider"><br><sub><b>The player.</b> Big controls that appear when the mouse moves. Arrows seek and change the volume, <kbd>Space</kbd> pauses, <kbd>M</kbd> or a click on the speaker mutes and brings the same volume back. <i>Film: <a href="https://peach.blender.org">Big Buck Bunny</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</i></sub></td>
 <td width="50%"><img src="docs/screenshots/home-light.jpg" alt="PotaTube in the light look"><br><sub><b>Light or dark, in your color.</b> Follows Windows, or choose yourself. Brick, red, orange, green, blue, pink or graphite.</sub></td>
 </tr>
 <tr>
@@ -213,6 +213,7 @@ English · Čeština · Slovenčina · Deutsch · Français · Español · Portu
 - **When a video cannot be played**, the player says why (the video is private or gone, no internet) instead of playing another one.
   When YouTube wants a signed-in user (to confirm you are not a robot, or a video for adults), the window explains it and offers to sign in.
 - **YouTube account**, optional, in the menu on the left: sign in once in a small window of Google (the password is typed only there), see who is signed in, sign out from the computer.
+  PotaTube remembers the sign-in, not the password, and renews it by itself when it can.
   Only a video YouTube gives just to a signed-in user is tried once more with it; videos for adults never in the Kids and Young modes.
 - **Report a problem** from Settings > Program: what you write goes to the developer with information about the computer, how the last videos played (dropped frames, errors of the player) and what each mode offers. No account needed, you can see everything before it is sent.
 - **For parents** shows what was played, what was watched to the end and how much time was spent.
