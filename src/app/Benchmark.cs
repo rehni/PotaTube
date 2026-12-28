@@ -62,10 +62,10 @@ namespace PotaTube
         volatile bool cancelled;
 
         // From 480p at 30 frames up to the resolution of the screen; 60 frames only at that resolution
+        public static int Top(Hardware h) { return Math.Max(720, Settings.Resolutions.Where(x => x >= 0.9 * h.ScreenHeight).DefaultIfEmpty(2160).Min()); }
         public static List<Step> Ladder(Hardware h)
         {
-            int top = Settings.Resolutions.Where(x => x >= 0.9 * h.ScreenHeight).DefaultIfEmpty(2160).Min();
-            if (top < 720) top = 720;
+            int top = Top(h);
             var l = Settings.Resolutions.Where(r => r <= top).Select(r => NewStep(h, r, 30)).ToList();
             l.Add(NewStep(h, top, 60));
             return l;
@@ -320,6 +320,13 @@ namespace PotaTube
             }) { IsBackground = true }.Start();
         }
 
+        // When the test ended at the resolution of the screen, the user must not take it for the limit of the computer
+        string BenchmarkText(Benchmark.Step best, bool weak, Hardware h)
+        {
+            return (weak ? T("bench-weak") : Language.T("bench-result", best.Resolution + "p, " + best.Fps + " fps")) + "\n\n" + T(best.ByCard ? "bench-by-card" : "bench-by-cpu")
+                + (!weak && best.Resolution == Benchmark.Top(h) && best.Resolution < Settings.Resolutions.Max() ? "\n\n" + T("bench-screen") : "");
+        }
+
         void BenchmarkDone(Benchmark b, bool alone, string from)
         {
             benchmark = null; overlay.Visibility = Visibility.Collapsed;
@@ -342,7 +349,7 @@ namespace PotaTube
                     v.benchCard = h.Card; v.benchResolution = best.Resolution; v.benchFps = best.Fps; v.benchCodec = best.Codec; v.benchDecoding = best.ByCard ? "card" : "cpu";
                     v.autoMaxResolution = 0; v.autoMaxFps = 0;
                     Settings.Save(); h.Choose(); ComputeRange();
-                    text = (b.Best == null ? T("bench-weak") : Language.T("bench-result", best.Resolution + "p, " + best.Fps + " fps")) + "\n\n" + T(best.ByCard ? "bench-by-card" : "bench-by-cpu");
+                    text = BenchmarkText(best, b.Best == null, h);
                     Files.Log("hardware.log", "Test result: " + best);
                 }
             }

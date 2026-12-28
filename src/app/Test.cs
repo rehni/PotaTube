@@ -129,6 +129,14 @@ namespace PotaTube
                         ShowAccount(); Win.UpdateLayout(); await Task.Delay(300); Screenshot("window-account-signed");
                         Check("account page signed in", Element<TextBlock>("TxtAccount").Text == Language.T("account-signed-as", "Test User") && Element<FrameworkElement>("BtnAccountManage").IsVisible, Element<TextBlock>("TxtAccount").Text);
                         File.Delete(SignIn.CookiesFile); File.Delete(Paths.InData("youtube-account.txt"));
+                        // the result of the test of the computer: at the resolution of the screen it says that more was not tried
+                        var screen768 = new Hardware { ScreenHeight = 768 };
+                        string atScreen = BenchmarkText(new Benchmark.Step { Resolution = 720, Fps = 60, Decoder = "d3d11va" }, false, screen768);
+                        Check("test result at the resolution of the screen", atScreen.Contains(T("bench-screen")), "");
+                        Check("test result under the resolution of the screen", !BenchmarkText(new Benchmark.Step { Resolution = 480, Fps = 30 }, false, screen768).Contains(T("bench-screen"))
+                            && !BenchmarkText(new Benchmark.Step { Resolution = 720, Fps = 30 }, false, new Hardware { ScreenHeight = 1080 }).Contains(T("bench-screen")), "");
+                        var bw = CreateDialog(atScreen, "OK", null); bw.ShowActivated = false; bw.WindowStartupLocation = WindowStartupLocation.Manual; bw.Left = -4000; bw.Top = 0;
+                        bw.Show(); bw.UpdateLayout(); Screenshot(bw, (int)bw.ActualWidth, (int)bw.ActualHeight, "window-bench-result"); bw.Close();
                         var ask = CreateDialog(T("account-ask-bot"), T("account-open"), T("not-now")); ask.ShowActivated = false; ask.WindowStartupLocation = WindowStartupLocation.Manual; ask.Left = -4000; ask.Top = 0;
                         ask.Show(); ask.UpdateLayout(); Screenshot(ask, (int)ask.ActualWidth, (int)ask.ActualHeight, "window-account-ask"); ask.Close();
                         Element<RadioButton>("MenuSettings").IsChecked = true; Show("settingsPage");
@@ -640,6 +648,7 @@ namespace PotaTube
             Check("taken back", !back.Any(v => v.channelId == c.channelId), back.Count + " videos");
         }
 
+        Action<string> feedbackResult;      // instead of the window with the result
         // The report for the developer: its parts, without the user's name; sent only when POTATUBE_FEEDBACK_URL is set
         async Task TestFeedback()
         {
@@ -656,16 +665,16 @@ namespace PotaTube
                 Check("report has " + part, r.Contains(part), "");
             Check("report without the user's name", !r.ToLowerInvariant().Contains(Environment.UserName.ToLowerInvariant() + "\\") && !r.Contains("Machine name"), "");
             if (Environment.GetEnvironmentVariable("POTATUBE_FEEDBACK_URL") == null) return;
+            string status = null; feedbackResult = x => status = x;
             SendFeedback(false);
             var form = new[] { "FeedbackText", "BtnFeedbackSend", "BtnFeedbackShow" };
             Check("the form is locked while sending", form.All(n => !Element<UIElement>(n).IsEnabled), "");
             Element<ScrollViewer>("SettingsPage").ScrollToEnd(); await Task.Delay(300); Screenshot("window-feedback-sending");
             while (feedbackBusy && sw.Elapsed.TotalSeconds < 300) await Task.Delay(200);
-            string status = Element<TextBlock>("TxtFeedbackStatus").Text;
             Check("the form is open again", form.All(n => Element<UIElement>(n).IsEnabled) && Element<TextBox>("FeedbackText").Text == "", "");
-            Check("report sent", status == Language.T("feedback-sent", status.Split(' ').Last().TrimEnd('.')), status);
-            Element<ScrollViewer>("SettingsPage").ScrollToEnd(); await Task.Delay(300);
-            Screenshot("window-feedback-sent");
+            Check("report sent", status != null && status == Language.T("feedback-sent", status.Split(' ').Last().TrimEnd('.')), status);
+            var w = CreateDialog(status ?? "", "OK", null); w.ShowActivated = false; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -4000; w.Top = 0;
+            w.Show(); w.UpdateLayout(); Screenshot(w, (int)w.ActualWidth, (int)w.ActualHeight, "window-feedback-sent"); w.Close(); feedbackResult = null;
         }
 
         async Task TestAll()

@@ -83,8 +83,15 @@ namespace PotaTube
                 }
                 Win.Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    feedbackBusy = false; LockFeedback(); status.Text = result;
+                    feedbackBusy = false; LockFeedback(); status.Text = "";
                     if (sent) Element<TextBox>("FeedbackText").Text = "";
+                    if (result == "") return;
+#if TEST
+                    if (feedbackResult != null) { feedbackResult(result); return; }
+#endif
+                    // in a window of its own, so it is not missed; not over a video or while the window is hidden, then only below the buttons
+                    if (mpv != null || benchmark != null || renewing || !Win.IsVisible || Win.WindowState == WindowState.Minimized) status.Text = result;
+                    else Ask(result, "OK", null);
                 }));
             });
         }
