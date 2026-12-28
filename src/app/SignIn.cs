@@ -4,7 +4,7 @@
 // data\youtube-signin.txt (the cookie file format of yt-dlp). player.lua tries such a video once more with them
 // (yt-dlp --cookies); other videos never use them. Signing out deletes the file and the data of the window.
 // When the clicked video needs it and there is no sign-in, the player closes and the window explains it and offers the sign-in
-// (AskSignIn in MainWindow.cs). The page YouTube account shows the name of the account (data\youtube-account.txt).
+// (AskSignIn in MainWindow.cs). A saved sign-in YouTube no longer accepts is first renewed without the user (Renew). The page YouTube account shows the name of the account (data\youtube-account.txt).
 // The libraries are in lib\webview2 (Microsoft.Web.WebView2 from NuGet).
 using System;
 using System.Diagnostics;
@@ -109,6 +109,10 @@ namespace PotaTube
                 {
                     var env = await CoreWebView2Environment.CreateAsync(null, WindowData);
                     await web.EnsureCoreWebView2Async(env);
+#if TEST
+                    if (Prepare != null) Prepare(web.CoreWebView2);
+#endif
+                    if (signingIn) await ForgetYouTube(web.CoreWebView2);
                     var name = new TaskCompletionSource<string>();
                     web.CoreWebView2.WebMessageReceived += (a, b) => { try { name.TrySetResult(b.TryGetWebMessageAsString()); } catch { name.TrySetResult(""); } };
                     web.CoreWebView2.NavigationCompleted += async (a, b) =>
@@ -134,6 +138,71 @@ namespace PotaTube
             };
             w.Closed += (s, e) => { web.Dispose(); done(saved); };
             w.Show();
+        }
+
+#if TEST
+        public static Action<CoreWebView2> Prepare;      // the test answers instead of Google and YouTube (Test.cs)
+#endif
+        // Without the YouTube cookies of the window, a new LOGIN_INFO is certainly a new sign-in; the one to Google stays
+        static async Task ForgetYouTube(CoreWebView2 core)
+        {
+            foreach (var c in await core.CookieManager.GetCookiesAsync("https://www.youtube.com")) core.CookieManager.DeleteCookie(c);
+        }
+
+        // YouTube no longer accepts the saved sign-in: as long as the window is still signed in to Google, it gets a new one without
+        // the user, in a window off the screen. false = Google wants the user (or no connection); the saved files stay as they were.
+        // At most once an hour: when YouTube refuses the new one too, another would not help.
+        static DateTime renewTried = DateTime.MinValue;
+        public static bool Renewed { get; private set; }       // the last try got a new sign-in
+        public static bool CanRenew { get { return SignedIn && RuntimeInstalled && Math.Abs((DateTime.Now - renewTried).TotalHours) >= 1; } }
+        const int RenewSeconds = 25, GoogleWaitsSeconds = 4;
+        public static async Task<bool> Renew(Window owner)
+        {
+            renewTried = DateTime.Now; Renewed = false;
+            var done = new TaskCompletionSource<bool>();
+            var web = new WebView2();
+            var w = new Window { Width = 520, Height = 720, Left = -32000, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual, WindowStyle = WindowStyle.None,
+                ShowInTaskbar = false, ShowActivated = false, Focusable = false, Owner = owner, Content = web };
+            w.Closed += (s, e) => done.TrySetResult(false);
+            try
+            {
+                w.Show();
+                var start = Start(web, done);
+                await Task.WhenAny(done.Task, Task.Delay(RenewSeconds * 1000));
+                Renewed = done.Task.IsCompleted && done.Task.Result;
+            }
+            catch (Exception x) { Files.Error("renewing the sign-in: " + x.Message); }
+            finally { done.TrySetResult(false); web.Dispose(); w.Close(); }
+            Files.Log("hardware.log", Renewed ? "The YouTube sign-in was renewed" : "The YouTube sign-in could not be renewed, the user has to sign in");
+            return Renewed;
+        }
+        static async Task Start(WebView2 web, TaskCompletionSource<bool> done)
+        {
+            try
+            {
+                await web.EnsureCoreWebView2Async(await CoreWebView2Environment.CreateAsync(null, WindowData));
+                var core = web.CoreWebView2;
+#if TEST
+                if (Prepare != null) Prepare(core);
+#endif
+                await ForgetYouTube(core);
+                int pages = 0;
+                core.NavigationCompleted += async (a, b) =>
+                {
+                    try
+                    {
+                        int page = ++pages; Uri u;
+                        if (done.Task.IsCompleted || !Uri.TryCreate(core.Source, UriKind.Absolute, out u)) return;
+                        if (u.Host == "www.youtube.com" && await SaveCookies(core)) { done.TrySetResult(true); return; }
+                        // a page of Google that does not go on by itself waits for the user
+                        await Task.Delay(GoogleWaitsSeconds * 1000);
+                        if (page == pages) done.TrySetResult(false);
+                    }
+                    catch (Exception x) { if (done.TrySetResult(false)) Files.Error("renewing the sign-in: " + x.Message); }
+                };
+                core.Navigate(SignInPage);
+            }
+            catch (Exception x) { if (done.TrySetResult(false)) Files.Error("renewing the sign-in: " + x.Message); }
         }
 
         // the YouTube cookies of the window in the cookie file format of yt-dlp, only when they hold a sign-in
@@ -184,7 +253,13 @@ namespace PotaTube
         public static void SignOut()
         {
             try { File.Delete(CookiesFile); File.Delete(AccountFile); } catch (Exception e) { Files.Error("signing out: " + e.Message); }
-            try { if (Directory.Exists(WindowData)) Directory.Delete(WindowData, true); } catch { }      // the window keeps its own sign-in
+            // the window keeps its own sign-in to Google; just after it was open, WebView2 still holds the files for a moment
+            for (int k = 0; k < 15 && Directory.Exists(WindowData); k++)
+            {
+                try { Directory.Delete(WindowData, true); }
+                catch (Exception e) { if (k == 14) Files.Error("signing out, data of the window: " + e.Message); else System.Threading.Thread.Sleep(200); }
+            }
+            renewTried = DateTime.MinValue; Renewed = false;
             Files.Log("hardware.log", "Signed out of YouTube");
         }
     }

@@ -90,7 +90,11 @@ How the program works inside and what to watch out for. The structure of the fol
   They never go into reports (`Feedback.cs` says only yes or no). Signing out deletes all three.
 - `player.lua` uses `cookies=` (one more try) only when YouTube wants a signed-in user, or from the start in the hours after it did (robot check, a sign-in it no longer accepts, a video for adults when `signInAdult` and not Kids or Young).
   When that is the clicked video and it still fails, the player closes at once and the window explains it and offers the sign-in (`AskSignIn`).
+- A saved sign-in YouTube no longer accepts is first renewed without the user (`RenewSignIn`, `SignIn.Renew`): the window opens off the screen, forgets its YouTube cookies and goes through Google's sign-in page.
+  While Google still knows the window, it goes on to YouTube by itself, the new cookies are saved and the video starts again. When Google waits for the user (a password, a confirmation), the user is asked as before;
+  the data of the window stay, so Google can offer the account it knows. At most once an hour. When YouTube refuses even the renewed sign-in, all data are deleted for a completely new one. The password is never saved.
 - Test: `tools\test-mode.ps1 -Mode signin` with `POTATUBE_WEBVIEW_PROFILE` = a WebView2 profile already signed in to Google (it signs in by itself, finds the name).
+  The renewal: `-Mode signinrenew`, with made-up answers instead of Google and YouTube, so without the internet.
 
 ## Reports from users
 

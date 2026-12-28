@@ -255,6 +255,7 @@ namespace PotaTube
                         Check("account name found", acc.Length > 0 && acc[0] != "", acc.Length > 1 ? acc[1] : "");
                         Show("account"); Win.UpdateLayout(); await Task.Delay(300); Screenshot("window-account-real");
                     }
+                    else if (co == "signinrenew") await TestSignInRenew();
                     else if (co == "benchmark")
                     {
                         // the real test of this computer with YouTube (POTATUBE_MPV can put the player into a small window that does not take the keyboard)
@@ -419,6 +420,69 @@ namespace PotaTube
         }
 
         // The search in the Young mode: results only of what the mode allows
+        Action<List<Video>> testPlay;       // instead of the player
+        // The renewal of the sign-in without the internet: this answers instead of Google and YouTube. Google knows the window (it goes on
+        // to YouTube, which gives a new sign-in) or not (its page waits for the user).
+        async Task TestSignInRenew()
+        {
+            bool known = true; int given = 0; var asked = new List<string>();
+            SignIn.Prepare = core =>
+            {
+                core.AddWebResourceRequestedFilter("*", Microsoft.Web.WebView2.Core.CoreWebView2WebResourceContext.All);
+                core.WebResourceRequested += (s, e) =>
+                {
+                    var u = new Uri(e.Request.Uri); asked.Add(u.Host + u.AbsolutePath); string type = "text/html", body = "";
+                    if (u.Host == "accounts.google.com") body = known ? "<script>location.replace('https://www.youtube.com/')</script>" : "Google waits for the password";
+                    else if (u.Host == "www.youtube.com" && u.AbsolutePath == "/")
+                    {
+                        var c = core.CookieManager.CreateCookie("LOGIN_INFO", "new" + ++given, ".youtube.com", "/");
+                        c.IsSecure = true; c.Expires = DateTime.Now.AddDays(30); core.CookieManager.AddOrUpdateCookie(c);
+                        body = "<script>ytcfg = { get: x => ({}) }</script>YouTube";
+                    }
+                    else if (u.AbsolutePath.StartsWith("/youtubei/")) { type = "application/json"; body = "{\"accountName\":{\"simpleText\":\"Test User\"},\"channelHandle\":{\"simpleText\":\"@test\"}}"; }
+                    e.Response = core.Environment.CreateWebResourceResponse(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(body)), 200, "OK", "Content-Type: " + type);
+                };
+            };
+            Func<string> saved = () => { try { return string.Join(" ", File.ReadAllLines(SignIn.CookiesFile).Where(x => x.Contains("\tLOGIN_INFO\t")).Select(x => x.Split('\t').Last())); } catch { return ""; } };
+            string old = "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tLOGIN_INFO\told\n";
+            List<Video> played = null; testPlay = q => played = q;
+            lastQueue = new List<Video> { new Video { id = "test1", title = "Test" } };
+
+            // Google knows the window: a new sign-in and the video again, no question
+            File.WriteAllText(SignIn.CookiesFile, old);
+            var t = Stopwatch.StartNew();
+            RenewSignIn("bot");
+            Check("the window shows that it works", overlay.Visibility == Visibility.Visible, txtOverlay.Text);
+            while (renewing && t.Elapsed.TotalSeconds < 40) await Task.Delay(100);
+            Check("renewed without the user", saved() == "new1" && SignIn.Renewed, saved() + " after " + t.ElapsedMilliseconds + " ms");
+            Check("the video starts again", played == lastQueue && overlay.Visibility == Visibility.Collapsed, "");
+            Check("not renewed again at once", !SignIn.CanRenew, "");
+            Check("no window left", Application.Current.Windows.Cast<Window>().Count(x => x.IsVisible) == 1, "");
+
+            // Google wants the user: the old file and the data of the window stay
+            known = false; File.WriteAllText(SignIn.CookiesFile, old);
+            t.Restart(); bool ok = await SignIn.Renew(Win);
+            Check("Google wants the user", !ok && !SignIn.Renewed && saved() == "old", saved() + " after " + t.ElapsedMilliseconds + " ms");
+            Check("the window keeps its data", Directory.Exists(SignIn.WindowData), "");
+
+            // the user signs in again: the window must not take an old sign-in for a new one
+            var done = new TaskCompletionSource<bool>();
+            SignIn.Show(Win, "test", null, x => done.TrySetResult(x));
+            await Task.Delay(4000);
+            Check("the sign-in window waits for the user", !done.Task.IsCompleted && saved() == "old", saved());
+            foreach (Window x in Application.Current.Windows.Cast<Window>().Where(x => x != Win && x.IsVisible).ToList()) x.Close();
+            known = true; done = new TaskCompletionSource<bool>();
+            SignIn.Show(Win, "test", null, x => done.TrySetResult(x));
+            await Task.WhenAny(done.Task, Task.Delay(20000));
+            Check("signed in again", done.Task.IsCompleted && done.Task.Result && saved() == "new2", saved() + ", " + string.Join(" ", SignIn.Account().Take(2)));
+
+            // right after the window was open, its files are still held for a moment
+            SignIn.SignOut();
+            Check("signing out deletes everything", !Directory.Exists(SignIn.WindowData) && !File.Exists(SignIn.CookiesFile) && SignIn.Account().Length == 0, "");
+            L("pages: " + string.Join(", ", asked.Distinct()));
+            SignIn.Prepare = null; testPlay = null;
+        }
+
         async Task TestSearch()
         {
             Settings.Current.kids = 1; Settings.Current.youngSearch = true; ApplyTexts(); ApplySize();

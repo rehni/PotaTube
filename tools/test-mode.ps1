@@ -11,6 +11,7 @@
 #   tools\test-mode.ps1 -Mode feedback   the report for the developer (data\report.txt); sent only with POTATUBE_FEEDBACK_URL
 #   tools\test-mode.ps1 -Mode interests -Settings '{"kids":3}'   learning from searches (Interests.cs)
 #   tools\test-mode.ps1 -Mode signin   the YouTube sign-in window; with POTATUBE_WEBVIEW_PROFILE (a WebView2 profile signed in to Google) it signs in by itself
+#   tools\test-mode.ps1 -Mode signinrenew   a sign-in YouTube no longer accepts is renewed without the user; made-up answers instead of Google and YouTube, no internet
 #   tools\test-mode.ps1 -Mode benchmark -Seconds 600   the real test of this computer with YouTube (Benchmark.cs); POTATUBE_MPV='--fs=no --geometry=640x360+20+20 --focus-on=never --ontop=no' keeps the player small and off the keyboard
 #   tools\test-mode.ps1 -Mode feedback -Data <folder>   with a catalog and history.json of that folder: the report lists the first 60 videos the New page offers
 #   tools\test-mode.ps1 -Mode firststart -Settings '{"language":"cs","kids":2}'   the first start in a mode the installer chose opens Settings > Limits (window-first-start.png)

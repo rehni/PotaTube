@@ -514,12 +514,21 @@ namespace PotaTube
         static string Quote(string s) { return "\"" + s.Replace("\"", "") + "\""; }
         void Play(Tile d)
         {
-            if (mpv != null || benchmark != null) return;
-            notice = "";
+            if (mpv != null || benchmark != null || renewing) return;
             // the next three videos of the same page follow, a short page is completed with new ones
             var queued = videos.Skip(Math.Max(0, tiles.IndexOf(d))).Take(4).ToList();
             if (queued.Count < 4 && page != "new")
                 queued.AddRange(Videos("new").Where(v => !history.ContainsKey(v.id) && !queued.Any(q => q.id == v.id)).Take(4 - queued.Count).ToList());
+            Play(queued);
+        }
+        List<Video> lastQueue;      // played again after the sign-in was renewed (RenewSignIn)
+        void Play(List<Video> queued)
+        {
+#if TEST
+            if (testPlay != null) { testPlay(queued); return; }
+#endif
+            if (mpv != null || benchmark != null || queued.Count == 0) return;
+            notice = ""; lastQueue = queued;
             var queue = queued.Select(v => v.id).ToList();
             string queueFile = QueueForPlayer(queued);
             // unfinished videos continue (a few seconds earlier) if the user saw at least a minute of them
@@ -597,7 +606,7 @@ namespace PotaTube
             Win.WindowState = WindowState.Maximized; Win.Activate();
 #endif
             if (CatalogAge() > Refresher.RefreshHours) StartRefresh();
-            if (askSignIn != null) { string r = askSignIn; askSignIn = null; Win.Dispatcher.BeginInvoke(new Action(() => AskSignIn(r))); }
+            if (askSignIn != null) { string r = askSignIn; askSignIn = null; Win.Dispatcher.BeginInvoke(new Action(() => RenewSignIn(r))); }
         }
 
         // The queue for the screen while the next video loads (player.lua): a line "id, title, channel, picture, width, height" for each video.
@@ -917,21 +926,44 @@ namespace PotaTube
             if (SignIn.SignedIn) { if (Ask(T("account-signout-ask"), T("account-signout"), T("back"))) { SignIn.SignOut(); ShowAccount(); } return; }
             if (await WebViewReady()) SignIn.Show(Win, T("account-open"), null, saved => ShowAccount());
         }
+        async void SignInAgain()
+        {
+            if (await WebViewReady()) SignIn.Show(Win, T("account-again"), null, saved => ShowAccount());
+        }
         async void ManageClicked()
         {
             if (await WebViewReady()) SignIn.Show(Win, T("account-manage"), "https://myaccount.google.com/", saved => ShowAccount());
         }
-        // After the player closed because YouTube wanted a signed-in user for the clicked video: why, and the way to avoid it next time
+        // The player closed because YouTube wanted a signed-in user for the clicked video. A saved sign-in it no longer accepts is renewed
+        // without the user when Google still knows the window (SignIn.Renew), and the video starts again; otherwise the user is asked.
+        bool renewing;
+        async void RenewSignIn(string reason)
+        {
+            if (renewing) return;
+            if (SignIn.CanRenew)
+            {
+                renewing = true; txtOverlay.Text = T("opening"); overlay.Visibility = Visibility.Visible;
+                bool ok = await SignIn.Renew(Win);
+                renewing = false; overlay.Visibility = Visibility.Collapsed;
+                if (!Win.IsVisible) return;      // closed or hidden meanwhile
+                if (ok && lastQueue != null) { Play(lastQueue); return; }
+            }
+            AskSignIn(reason);
+        }
+        // Why the clicked video needs the sign-in, and the way to avoid it next time
         void AskSignIn(string reason)
         {
             bool again = SignIn.SignedIn;
             string text = again ? T("account-ask-again") : reason == "age" ? T("account-ask-age") : T("account-ask-bot");
             if (!Ask(text, T(again ? "account-again" : "account-open"), T("not-now"))) return;
             if (!Unlock()) return;
-            if (again) SignIn.SignOut();
+            // Google does not let the window in by itself: its data stay, so it offers the account it knows. When it does, but YouTube refused
+            // even the renewed sign-in, only a completely new one can help.
+            bool keep = again && !SignIn.Renewed;
+            if (again && !keep) SignIn.SignOut();
             Element<RadioButton>("MenuAccount").IsChecked = true;
             Show("account");
-            SignInClicked();
+            if (keep) SignInAgain(); else SignInClicked();
         }
         // Circles in the accent colors, without texts
         void ShowAccents()
