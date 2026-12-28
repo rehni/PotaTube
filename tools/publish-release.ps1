@@ -48,8 +48,12 @@ $notesFile = Join-Path $env:TEMP 'potatube-release-notes.txt'
 if ($LASTEXITCODE) { throw 'release of the version failed' }
 
 # the release "updates": created once, then its files are replaced
+# (in a new repository gh writes an error, which must not stop this script)
+$ErrorActionPreference = 'Continue'
 & $gh release view updates --repo $repo 2>$null | Out-Null
-if ($LASTEXITCODE) {
+$missing = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+if ($missing) {
     & $gh release create updates --repo $repo --prerelease --latest=false --title 'Files for automatic updates' --notes 'Used by installed copies of PotaTube to update themselves. Download the program from the latest release instead.'
     if ($LASTEXITCODE) { throw 'cannot create the release updates' }
 }
