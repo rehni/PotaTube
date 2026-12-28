@@ -10,6 +10,8 @@
      Checked on the pancakes video and the first videos of the search; one of them with H.264 at 720p+ is enough, the line shows the highest of each.
   4. The videos of the test of this computer (Videos in src\app\Benchmark.cs): tried in their order like the test does, until one loads
      with H.264 for 1080p. ERROR only when none does; when the first ones fail, the line says so (then put a working one first and release).
+  When YouTube wants a sign-in from this connection (robot check), it stops at the first such answer: more questions would only prolong it.
+  That is an ERROR too (the videos were not checked), but nothing is broken: try again after some hours.
   Every line OK or ERROR; exit code = number of errors.
 #>
 param([string]$YtDlp = '')
@@ -63,7 +65,13 @@ if ($YtDlp -eq '') {
     $v = Get-ChildItem $dir -Directory -ErrorAction SilentlyContinue | Sort-Object { try { [version]$_.Name } catch { [version]'0.0' } } -Descending | Select-Object -First 1
     $YtDlp = if ($v) { Join-Path $v.FullName 'yt-dlp.exe' } else { Join-Path $root 'programs\yt-dlp\yt-dlp.exe' }
 }
+function StopAtRobotCheck($text) {
+    if ("$text" -notmatch 'not a bot') { return }
+    Report $false 'robot check: YouTube wants a sign-in from this connection, videos not checked, stopped. Try again after some hours'
+    exit $script:errors
+}
 $out = & $YtDlp --ignore-config --flat-playlist --no-warnings --print '%(id)s' 'ytsearch10:nature documentary' 2>&1
+StopAtRobotCheck ($out -join ' ')
 $ids = @($out | Where-Object { "$_" -match '^[\w-]{11}$' })
 Report ($ids.Count -ge 5) ("yt-dlp search: $($ids.Count) videos" + $(if ($ids.Count -lt 5) { ' | ' + (($out | Select-Object -First 2) -join ' ') } else { '' }))
 
@@ -75,6 +83,7 @@ $js = if ($deno) { @('--js-runtimes', "deno:$($deno.FullName)") } else { @() }
 function Formats($id) {
     $out = @(& $YtDlp --ignore-config --no-warnings @js --print '%(formats.:.{vcodec,height,fps,dynamic_range})j' "https://www.youtube.com/watch?v=$id" 2>&1 | ForEach-Object { "$_" })
     $json = $out | Where-Object { $_ -match '^\[' } | Select-Object -First 1
+    if (-not $json) { StopAtRobotCheck ($out -join ' ') }
     if (-not $json) { return @{ error = (($out | Where-Object { $_ -match 'ERROR' } | Select-Object -First 1) -replace '^ERROR: ', '') } }
     $best = @{}
     foreach ($f in ($json | ConvertFrom-Json)) {
