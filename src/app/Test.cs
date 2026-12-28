@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -442,17 +443,20 @@ namespace PotaTube
             Check("waits for the installation in the background", await clicked && await background && installations == 1, installations + " installation");
             SignIn.TestRuntime = null; SignIn.TestInstall = null;
 
-            bool known = true; int given = 0; var asked = new List<string>();
+            bool known = true, straight = false; int given = 0; var asked = new List<string>();
             SignIn.Prepare = core =>
             {
                 core.AddWebResourceRequestedFilter("*", Microsoft.Web.WebView2.Core.CoreWebView2WebResourceContext.All);
                 core.WebResourceRequested += (s, e) =>
                 {
                     var u = new Uri(e.Request.Uri); asked.Add(u.Host + u.AbsolutePath); string type = "text/html", body = "";
-                    if (u.Host == "accounts.google.com") body = known ? "<script>location.replace('https://www.youtube.com/')</script>" : "Google waits for the password";
-                    else if (u.Host == "www.youtube.com" && u.AbsolutePath == "/")
+                    if (u.Host == "accounts.google.com") body = !known ? "Google waits for the password"
+                        : "<script>location.replace(" + (straight ? "'https://www.youtube.com/'" : "new URLSearchParams(location.search).get('continue')") + ")</script>";
+                    else if (u.Host == "www.youtube.com" && (u.AbsolutePath == "/" || u.AbsolutePath == "/signin"))
                     {
-                        var c = core.CookieManager.CreateCookie("LOGIN_INFO", "new" + ++given, ".youtube.com", "/");
+                        // like YouTube: the home page alone gives only the cookies of Google, the sign-in comes from /signin
+                        bool full = u.AbsolutePath == "/signin";
+                        var c = core.CookieManager.CreateCookie(full ? "LOGIN_INFO" : "SAPISID", full ? "new" + ++given : "google", ".youtube.com", "/");
                         c.IsSecure = true; c.Expires = DateTime.Now.AddDays(30); core.CookieManager.AddOrUpdateCookie(c);
                         body = "<script>ytcfg = { get: x => ({}) }</script>YouTube";
                     }
@@ -492,6 +496,12 @@ namespace PotaTube
             SignIn.Show(Win, "test", null, x => done.TrySetResult(x));
             await Task.WhenAny(done.Task, Task.Delay(20000));
             Check("signed in again", done.Task.IsCompleted && done.Task.Result && saved() == "new2", saved() + ", " + string.Join(" ", SignIn.Account().Take(2)));
+
+            // Google goes straight to the home page of YouTube: signed in there, but nothing to save until YouTube is asked for it
+            straight = true; done = new TaskCompletionSource<bool>();
+            SignIn.Show(Win, "test", null, x => done.TrySetResult(x));
+            await Task.WhenAny(done.Task, Task.Delay(25000));
+            Check("YouTube asked for the missing sign-in", done.Task.IsCompleted && done.Task.Result && saved() == "new3", saved());
 
             // right after the window was open, its files are still held for a moment
             SignIn.SignOut();
@@ -648,7 +658,9 @@ namespace PotaTube
             Check("taken back", !back.Any(v => v.channelId == c.channelId), back.Count + " videos");
         }
 
+        static string Try(Action a) { try { a(); return ""; } catch (Exception e) { return Files.Why(e); } }
         Action<string> feedbackResult;      // instead of the window with the result
+        static Action<string> testShowReport;       // instead of Notepad
         // The report for the developer: its parts, without the user's name; sent only when POTATUBE_FEEDBACK_URL is set
         async Task TestFeedback()
         {
@@ -663,7 +675,22 @@ namespace PotaTube
             L("report: " + r.Length / 1024 + " kB in " + (int)sw.Elapsed.TotalSeconds + " s, data\\report.txt");
             foreach (var part in new[] { "settings.json", "playback.log", "errors.log", "hardware.log", "mpv.log", "What the modes offer", "DirectX diagnostics", "Display Devices", "Card name" })
                 Check("report has " + part, r.Contains(part), "");
+            // only the message may be in the language of the user
+            Check("errors are written in English", Files.Why(new System.Net.WebException("x", new System.Net.Sockets.SocketException(11001))) == "x (network error 11001 HostNotFound)"
+                && Files.Why(new System.ComponentModel.Win32Exception(2)) == "Windows error 2" && Try(() => File.ReadAllText(@"C:\potatube\missing")).StartsWith("Could not find"), Try(() => File.ReadAllText(@"C:\potatube\missing")));
+            string sample = "[1][v][cplayer] Setting option 'script-opts-append' = 'player-why-age=Jen pro 'dospělé'.' (flags = 8)\r\n[1][v][cplayer] Command line options: '--fs' '--script-opts-append=player-opening=Načítám l'video…' '--screen=0' '--script-opts-append=player-next=Další'\r\n"
+                + "ERROR: <urlopen error [WinError 10060] Pokus o připojení selhal> (caused by TransportError)\r\nend\r\n";
+            Check("the texts of the program are left out", !Regex.IsMatch(English(sample), "[^\\x00-\\x7f]") && English(sample).Contains("'--screen=0'") && English(sample).Contains("[WinError 10060] (caused by") && English(sample).EndsWith("end\r\n"), English(sample));
+            Check("the text boxes have a menu", ((MenuItem)Element<TextBox>("FeedbackText").ContextMenu.Items[2]).Header as string != "", string.Join(", ", Language.EditWords) + ", Windows " + Language.Windows.Name);
             Check("report without the user's name", !r.ToLowerInvariant().Contains(Environment.UserName.ToLowerInvariant() + "\\") && !r.Contains("Machine name"), "");
+            // the window after sending, with the button that shows what went out
+            string shown = null; testShowReport = x => shown = x;
+            var w = SentDialog(Language.T("feedback-sent", "12"), "Message:\ntest"); w.ShowActivated = false; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -4000; w.Top = 0;
+            w.Show(); w.UpdateLayout(); Screenshot(w, (int)w.ActualWidth, (int)w.ActualHeight, "window-feedback-sent");
+            var show = ((StackPanel)((StackPanel)w.Content).Children[1]).Children.OfType<Button>().Last();
+            show.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Check("the button shows what was sent", (string)show.Content == T("feedback-show-sent") && shown == "Message:\ntest" && w.IsVisible, "");
+            w.Close(); testShowReport = null;
             if (Environment.GetEnvironmentVariable("POTATUBE_FEEDBACK_URL") == null) return;
             string status = null; feedbackResult = x => status = x;
             SendFeedback(false);
@@ -673,8 +700,7 @@ namespace PotaTube
             while (feedbackBusy && sw.Elapsed.TotalSeconds < 300) await Task.Delay(200);
             Check("the form is open again", form.All(n => Element<UIElement>(n).IsEnabled) && Element<TextBox>("FeedbackText").Text == "", "");
             Check("report sent", status != null && status == Language.T("feedback-sent", status.Split(' ').Last().TrimEnd('.')), status);
-            var w = CreateDialog(status ?? "", "OK", null); w.ShowActivated = false; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -4000; w.Top = 0;
-            w.Show(); w.UpdateLayout(); Screenshot(w, (int)w.ActualWidth, (int)w.ActualHeight, "window-feedback-sent"); w.Close(); feedbackResult = null;
+            feedbackResult = null;
         }
 
         async Task TestAll()

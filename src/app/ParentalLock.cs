@@ -79,7 +79,7 @@ namespace PotaTube
             }
             else if (!on && Locked)
             {
-                try { File.Delete(LockFile); } catch (Exception e) { Files.Error("parental lock: " + e.Message); }
+                try { File.Delete(LockFile); } catch (Exception e) { Files.Error("parental lock: " + Files.Why(e)); }
             }
             ShowOptions();
         }

@@ -107,6 +107,7 @@ namespace PotaTube
             pageContent.LayoutTransform = preview.LayoutTransform = contentScale;
             panel.ItemTemplateSelector = new TileSelector { Tile = (DataTemplate)Win.FindResource("Tile"), Skeleton = (DataTemplate)Win.FindResource("Skeleton") };
             panel.ItemsSource = new CompositeCollection { new CollectionContainer { Collection = tiles }, new CollectionContainer { Collection = skeletons } };
+            foreach (var n in new[] { "FindBox", "FeedbackText", "WordBox" }) Element<TextBox>(n).ContextMenu = EditMenu();
             PrepareSearch();
             PrepareOverview();
             ApplyTexts();
@@ -233,7 +234,7 @@ namespace PotaTube
         {
             if (confirmed || (videos.Count > 0 && tiles.Count == 0)) return;
             confirmed = true;
-            try { Paths.ReportReady(); } catch (Exception e) { Files.Error("reporting to the launcher: " + e.Message); }
+            try { Paths.ReportReady(); } catch (Exception e) { Files.Error("reporting to the launcher: " + Files.Why(e)); }
         }
 
         // ---------------- pages ----------------
@@ -341,7 +342,7 @@ namespace PotaTube
         void CheckUpdatesNow()
         {
             try { using (var e = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\PotaTubeCheckUpdates" + LauncherSuffix)) e.Set(); }
-            catch (Exception e) { Files.Error("asking for an update check: " + e.Message); }
+            catch (Exception e) { Files.Error("asking for an update check: " + Files.Why(e)); }
             checkAsked = DateTime.Now;
             Element<TextBlock>("TxtUpdateCheck").Text = T("update-checking");
             if (checkTimer == null) { checkTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; checkTimer.Tick += (s, e) => CheckProgress(); }
@@ -590,7 +591,7 @@ namespace PotaTube
                 };
                 mpv.Start();
             }
-            catch (Exception e) { mpv = null; overlay.Visibility = Visibility.Collapsed; Files.Error("mpv did not start: " + e.Message); }
+            catch (Exception e) { mpv = null; overlay.Visibility = Visibility.Collapsed; Files.Error("mpv did not start: " + Files.Why(e)); }
         }
         string askSignIn;
         // the same choice as in player.lua: the robot check, a sign-in YouTube no longer accepts, a video for adults where they may play
@@ -598,7 +599,7 @@ namespace PotaTube
         void PlaybackEnded()
         {
             mpv = null; askSignIn = null;
-            try { ImportPlayback(); } catch (Exception e) { Files.Error("writing history: " + e); }
+            try { ImportPlayback(); } catch (Exception e) { Files.Error("writing history: " + Files.Whole(e)); }
             ShowStatus();
             Show(page);
             overlay.Visibility = Visibility.Collapsed;
@@ -639,10 +640,10 @@ namespace PotaTube
                         }
                     }
                 }
-                catch (Exception e) { picture = ""; Files.Error("picture for the player " + v.id + ": " + e.Message); }
+                catch (Exception e) { picture = ""; Files.Error("picture for the player " + v.id + ": " + Files.Why(e)); }
                 lines.Add(string.Join("\t", v.id, clean(v.title), clean(v.channel), picture, w, h));
             }
-            try { File.WriteAllLines(file, lines); } catch (Exception e) { Files.Error("writing the queue: " + e.Message); }
+            try { File.WriteAllLines(file, lines); } catch (Exception e) { Files.Error("writing the queue: " + Files.Why(e)); }
             return file;
         }
         // a picture filling w×h (cut to its shape), brightness 0 to 1, corners rounded like the cards of the program (radius in pixels)
@@ -1065,7 +1066,7 @@ namespace PotaTube
                 AllowedChannels.Add(selected.ChannelId, selected.Channel);
                 // the catalog of the Kids mode is refreshed when that mode is chosen next time, then it gets the videos of the channel
                 string kidsCatalog = Paths.InData("catalog-" + Language.Code + "-kids.json");
-                try { if (File.Exists(kidsCatalog)) File.SetLastWriteTime(kidsCatalog, DateTime.Now.AddDays(-1)); } catch (Exception x) { Files.Error("kids catalog: " + x.Message); }
+                try { if (File.Exists(kidsCatalog)) File.SetLastWriteTime(kidsCatalog, DateTime.Now.AddDays(-1)); } catch (Exception x) { Files.Error("kids catalog: " + Files.Why(x)); }
             };
             panel.ContextMenu = new ContextMenu { FontSize = 17, Style = (Style)Win.FindResource("PopupMenu"), Items = { video, channel, allow } };
             panel.ContextMenuOpening += (s, e) =>
@@ -1081,8 +1082,17 @@ namespace PotaTube
             };
         }
 
-        // A question in the look of the application; without "cancel" it has only one button
-        internal Window CreateDialog(string text, string confirm, string cancel)
+        // Cut, copy and paste in the words of Windows (the own menu of a text box would be in English, Language.EnglishMessages)
+        ContextMenu EditMenu()
+        {
+            var m = new ContextMenu { FontSize = 17, Style = (Style)Win.FindResource("PopupMenu") };
+            var commands = new[] { System.Windows.Input.ApplicationCommands.Cut, System.Windows.Input.ApplicationCommands.Copy, System.Windows.Input.ApplicationCommands.Paste };
+            for (int i = 0; i < commands.Length; i++) m.Items.Add(new MenuItem { Style = (Style)Win.FindResource("PopupItem"), Command = commands[i], Header = Language.EditWords[i] });
+            return m;
+        }
+        // A question in the look of the application; without "cancel" it has only one button.
+        // "more" is a button that does something and leaves the question open.
+        internal Window CreateDialog(string text, string confirm, string cancel, string more = null, Action moreClick = null)
         {
             var w = new Window { Title = "PotaTube", FlowDirection = Win.FlowDirection, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, SizeToContent = SizeToContent.WidthAndHeight, ShowInTaskbar = false,
                 FontFamily = new FontFamily("Segoe UI"), Background = Theme.Brush("c.card"), BorderBrush = Theme.Brush("c.accent"), BorderThickness = new Thickness(3) };
@@ -1093,6 +1103,12 @@ namespace PotaTube
             b.Click += (s, e) => w.DialogResult = true;
             buttons.Children.Add(b);
             if (cancel != null) buttons.Children.Add(new Button { Style = style, Content = cancel, MinWidth = 130, IsCancel = true, Margin = new Thickness(16, 0, 0, 0), Background = Theme.Brush("c.hover"), Foreground = Theme.Brush("c.text") });
+            if (more != null)
+            {
+                var m = new Button { Style = style, Content = more, MinWidth = 130, Margin = new Thickness(16, 0, 0, 0), Background = Theme.Brush("c.hover"), Foreground = Theme.Brush("c.text") };
+                m.Click += (s, e) => moreClick();
+                buttons.Children.Add(m);
+            }
             var sp = new StackPanel { Margin = new Thickness(30, 24, 30, 24) };
             sp.Children.Add(new TextBlock { Text = text, FontSize = 20, Foreground = Theme.Brush("c.text"), TextWrapping = TextWrapping.Wrap, MaxWidth = 620, Margin = new Thickness(0, 0, 0, 24) });
             sp.Children.Add(buttons);
@@ -1112,6 +1128,7 @@ namespace PotaTube
         [STAThread]
         static int Main(string[] arg)
         {
+            Language.EnglishMessages();
             bool first;
             using (new Mutex(true, @"Local\" + MutexName, out first))
             {
@@ -1124,7 +1141,7 @@ namespace PotaTube
                     var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
                     var o = new MainWindow();
                     // an error in a window handler must not bring the application down
-                    app.DispatcherUnhandledException += (s, e) => { Files.Error("window: " + e.Exception); e.Handled = true; };
+                    app.DispatcherUnhandledException += (s, e) => { Files.Error("window: " + Files.Whole(e.Exception)); e.Handled = true; };
                     bool tray = arg.Contains("--tray");
                     if (arg.Contains("--benchmark"))
                     {
@@ -1168,7 +1185,7 @@ namespace PotaTube
                 }
                 catch (Exception e)
                 {
-                    Files.Error("start: " + e);
+                    Files.Error("start: " + Files.Whole(e));
                     return 1;
                 }
             }

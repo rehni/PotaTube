@@ -27,7 +27,7 @@ static partial class Launcher
         try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
         foreach (var d in Directory.GetDirectories(updatesDir, "new-*")) try { Directory.Delete(d, true); } catch { }       // unfinished downloads
         CleanUp();
-        try { ReplaceSelf(); } catch (Exception e) { Log("Launcher replacement: " + e.Message); }
+        try { ReplaceSelf(); } catch (Exception e) { Log("Launcher replacement: " + Why(e)); }
         SetStatus(null);        // the application that runs now is the newest one
         // the application asks for a check at once with this event (the button in its settings)
         using (var request = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\PotaTubeCheckUpdates" + Suffix))
@@ -77,7 +77,7 @@ static partial class Launcher
             {
                 // for development: a firewall that asks about the first connection blocks it before the user answers
                 int wait = FirewallWait(); if (wait == 0) throw;
-                Log("Checking for updates failed (" + e.Message + "), trying again in " + wait + " s");
+                Log("Checking for updates failed (" + Why(e) + "), trying again in " + wait + " s");
                 Thread.Sleep(wait * 1000);
                 manifest = DownloadText(files + "update.json");
             }
@@ -100,14 +100,14 @@ static partial class Launcher
                     continue;
                 }
                 try { if (Download(c, files)) downloaded = true; }
-                catch (Exception e) { ok = false; Log(c.name + " " + c.version + " could not be updated: " + e.Message); }
+                catch (Exception e) { ok = false; Log(c.name + " " + c.version + " could not be updated: " + Why(e)); }
             }
             // "available": the application asks whether to install it (only after the button, held versions)
             SetStatus(downloaded ? "ready" : available ? "available" : null);
             // written last: the application takes a newer file as the end of a check it asked for
             File.WriteAllText(checkFile, "");
         }
-        catch (Exception e) { Log("Checking for updates failed: " + e.Message); SetStatus(downloaded ? "ready" : null); }
+        catch (Exception e) { Log("Checking for updates failed: " + Why(e)); SetStatus(downloaded ? "ready" : null); }
     }
 #if TEST
     // Test builds connect through curl.exe of Windows, see TestNet.cs of the application
@@ -214,7 +214,7 @@ static partial class Launcher
             if (application.Any(p => p.tools.Contains(n))) foreach (var p in Versions(n).Skip(2)) Delete(Path.Combine(DirOf(n), p.version));
             else Delete(DirOf(n));
     }
-    static void Delete(string dir) { try { Directory.Delete(dir, true); Log("Deleted: " + dir.Substring(root.Length + 1)); } catch (Exception e) { Log("Cannot delete " + dir.Substring(root.Length + 1) + ": " + e.Message); } }
+    static void Delete(string dir) { try { Directory.Delete(dir, true); Log("Deleted: " + dir.Substring(root.Length + 1)); } catch (Exception e) { Log("Cannot delete " + dir.Substring(root.Length + 1) + ": " + Why(e)); } }
 
     // A running program can be renamed, so the launcher can replace itself. The new one is tried first.
     static void ReplaceSelf()

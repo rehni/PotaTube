@@ -94,7 +94,7 @@ namespace PotaTube
                 lock (sync) Files.Write(file, catalog.Values.ToList());
                 File.SetLastWriteTime(file, time);
             }
-            catch (Exception e) { Log("  saving: " + e.Message); }
+            catch (Exception e) { Log("  saving: " + Files.Why(e)); }
         }
         static bool Suitable(Video v) { return Audience.Suitable(v.audience, v.title, v.channel, v.channelId, v.duration); }
 
@@ -321,7 +321,7 @@ namespace PotaTube
                 // pictures in advance, so that they are already on the disk when scrolling
                 foreach (var v in catalog.Values.Where(Suitable).OrderByDescending(v => WatchRecord.ParseTime(v.added)).ToList()) { if (cancelled) return; ThumbnailStore.Download(v.id); }
             }
-            catch (Exception e) { Log("ERROR: " + e); if (catalog != null) Report(true); else report(null); }
+            catch (Exception e) { Log("ERROR: " + Files.Whole(e)); if (catalog != null) Report(true); else report(null); }
         }
     }
 

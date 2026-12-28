@@ -167,7 +167,7 @@ namespace PotaTube
             findBox.CaretIndex = findBox.Text.Length;
             var recent = Recent().Where(x => !string.Equals(x, query, StringComparison.CurrentCultureIgnoreCase)).ToList();
             recent.Insert(0, query);
-            try { Files.Write(RecentFile, recent.Take(RecentSearches).ToList()); Interests.Add(query); SearchLog.Add(query); } catch (Exception e) { Files.Error("searches: " + e.Message); }
+            try { Files.Write(RecentFile, recent.Take(RecentSearches).ToList()); Interests.Add(query); SearchLog.Add(query); } catch (Exception e) { Files.Error("searches: " + Files.Why(e)); }
 
             int run = ++findRun;
             found = new List<Video>(); findStatus = T("find-searching");
@@ -180,7 +180,7 @@ namespace PotaTube
             {
                 List<Video> list = null;
                 try { list = Refresher.SearchNow(query, SearchResults, known); }
-                catch (Exception e) { Files.Error("search: " + e.Message); }
+                catch (Exception e) { Files.Error("search: " + Files.Why(e)); }
                 Win.Dispatcher.BeginInvoke(new Action(() =>
                 {
                     if (run != findRun) return;

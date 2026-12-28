@@ -50,7 +50,7 @@ namespace PotaTube
             catch (Exception e)
             {
                 if (YouTubePause.Says(e)) YouTubePause.Set("search");
-                Files.Log("refresh.log", "  search in the restricted mode: " + e.Message);
+                Files.Log("refresh.log", "  search in the restricted mode: " + Files.Why(e));
                 return null;
             }
         }

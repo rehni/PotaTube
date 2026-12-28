@@ -196,6 +196,7 @@
             <Border x:Name="b" Background="Transparent" CornerRadius="6" Padding="16,9"><ContentPresenter ContentSource="Header"/></Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource c.hover}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.4"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>

@@ -90,6 +90,8 @@ How the program works inside and what to watch out for. The structure of the fol
   WebView2 does not need Edge and never falls back to Internet Explorer.
 - Its YouTube cookies go to `data\youtube-signin.txt` (cookie file of yt-dlp), the name of the account to `data\youtube-account.txt`, the window's profile to `data\cache\webview`.
   They never go into reports (`Feedback.cs` says only yes or no). Signing out deletes all three.
+- The window opens the address of YouTube's own button Sign in, which ends on `youtube.com/signin`: only there YouTube certainly gives `LOGIN_INFO`, the cookie that makes a sign-in.
+  The window looks for it every second, so closing it early does no harm; signed in to Google without it, it asks YouTube once more and notes it in `hardware.log`.
 - `player.lua` uses `cookies=` (one more try) only when YouTube wants a signed-in user, or from the start in the hours after it did (robot check, a sign-in it no longer accepts, a video for adults when `signInAdult` and not Kids or Young).
   When that is the clicked video and it still fails, the player closes at once and the window explains it and offers the sign-in (`AskSignIn`).
 - A saved sign-in YouTube no longer accepts is first renewed without the user (`RenewSignIn`, `SignIn.Renew`): the window opens off the screen, forgets its YouTube cookies and goes through Google's sign-in page.
@@ -102,5 +104,7 @@ How the program works inside and what to watch out for. The structure of the fol
 
 - Settings > Program > Report a problem (`Feedback.cs`): the message, the computer (dxdiag, Windows, memory, screens), `playback.log` (each video: watched, end reason, dropped frames; the player's exit code), extracts of `mpv.log` and `mpv-previous.log`, the other logs and the first 60 videos each mode offers. User and computer names are replaced.
   Kept small (about 20 KB): only the system and display parts of dxdiag, no debug lines of mpv, long lines cut.
+- A report is in English, only the message (and the names of videos and channels, and searches) is in the user's language. So the program runs with English messages of .NET (`Language.EnglishMessages`),
+  errors go into the logs through `Files.Why`, which writes errors of Windows as numbers, and `English` in `Feedback.cs` leaves out the program's texts given to the player.
 - It is posted to a small server (`FeedbackUrl`, rate limited) and is not public. Test without sending: test mode `feedback`; with `POTATUBE_FEEDBACK_URL` set it sends too.
 - When it cannot be sent, the report is saved on the user's desktop.

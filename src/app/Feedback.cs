@@ -11,6 +11,7 @@ using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows;
@@ -49,20 +50,10 @@ namespace PotaTube
             string mode = ModeNames[Math.Max(0, Math.Min(3, Settings.Current.kids))], language = Language.Code, version = Paths.Shown(Paths.MyVersion);
             ThreadPool.QueueUserWorkItem(x =>
             {
-                string report = "", result; bool sent = false;
+                string report = "", result, whole = ""; bool sent = false;
                 try { report = Report(modes); } catch (Exception e) { report += "\n\nThe report failed: " + e; }
-                if (show)
-                {
-                    string f = Path.Combine(Paths.TempDir, "report.txt");
-                    try
-                    {
-                        Directory.CreateDirectory(Paths.TempDir);
-                        File.WriteAllText(f, "Message:\n" + message + "\n\n" + report, Files.Utf8);
-                        Process.Start("notepad.exe", "\"" + f + "\"");
-                        result = "";
-                    }
-                    catch (Exception e) { result = e.Message; }
-                }
+                whole = "Message:\n" + message + "\n\n" + report;
+                if (show) result = ShowReport(whole);
                 else
                 {
                     var body = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(new Dictionary<string, string> {
@@ -75,9 +66,9 @@ namespace PotaTube
                     }
                     catch (Exception e)
                     {
-                        Files.Error("feedback: " + e.Message);
+                        Files.Error("feedback: " + Files.Why(e));
                         string f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "PotaTube-report-" + DateTime.Now.ToString("yyyyMMdd-HHmm") + ".txt");
-                        try { File.WriteAllText(f, "Message:\n" + message + "\n\n" + report, Files.Utf8); } catch { }
+                        try { File.WriteAllText(f, whole, Files.Utf8); } catch { }
                         result = Language.T("feedback-failed", f);
                     }
                 }
@@ -91,9 +82,32 @@ namespace PotaTube
 #endif
                     // in a window of its own, so it is not missed; not over a video or while the window is hidden, then only below the buttons
                     if (mpv != null || benchmark != null || renewing || !Win.IsVisible || Win.WindowState == WindowState.Minimized) status.Text = result;
+                    else if (sent) SentDialog(result, whole).ShowDialog();
                     else Ask(result, "OK", null);
                 }));
             });
+        }
+
+        // "Sent" with a button that opens exactly what went out; the window stays open
+        Window SentDialog(string text, string whole)
+        {
+            return CreateDialog(text, "OK", null, T("feedback-show-sent"), () => { string error = ShowReport(whole); if (error != "") Ask(error, "OK", null); });
+        }
+        // The report in Notepad; returns what went wrong or nothing
+        static string ShowReport(string whole)
+        {
+#if TEST
+            if (testShowReport != null) { testShowReport(whole); return ""; }
+#endif
+            try
+            {
+                Directory.CreateDirectory(Paths.TempDir);
+                string f = Path.Combine(Paths.TempDir, "report.txt");
+                File.WriteAllText(f, whole, Files.Utf8);
+                Process.Start("notepad.exe", "\"" + f + "\"");
+                return "";
+            }
+            catch (Exception e) { return e.Message; }
         }
 
         static string Post(string json)
@@ -132,7 +146,7 @@ namespace PotaTube
                         sb.AppendLine(string.Format("   {0} {1,-7} {2,-8} {3,4} min | {4} | {5}", v.id, v.audience ?? "?", v.source ?? "?", v.duration / 60, v.channel, v.title));
                 }
             }
-            catch (Exception e) { sb.AppendLine("failed: " + e.Message); }
+            catch (Exception e) { sb.AppendLine("failed: " + Files.Why(e)); }
             finally { Settings.Current.kids = kept; }
             return sb.ToString();
         }
@@ -142,7 +156,7 @@ namespace PotaTube
         {
             var sb = new StringBuilder();
             sb.AppendLine("PotaTube " + Paths.Shown(Paths.MyVersion) + ", " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture));
-            sb.AppendLine("Windows: " + WindowsName() + (Environment.Is64BitOperatingSystem ? ", 64-bit" : ", 32-bit") + ", language " + CultureInfo.CurrentUICulture.Name);
+            sb.AppendLine("Windows: " + WindowsName() + (Environment.Is64BitOperatingSystem ? ", 64-bit" : ", 32-bit") + ", language " + Language.Windows.Name);
             sb.AppendLine("Processor: " + Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", "?") + ", " + Environment.ProcessorCount + " logical cores, " + Hardware.Current.PhysicalCores + " physical, " + Hardware.Current.Mhz + " MHz");
             sb.AppendLine("Memory: " + MemoryText());
             try { sb.AppendLine("Screens: " + string.Join(", ", Hardware.Screens().Select(x => x.Key + " " + x.Value))); } catch { }
@@ -165,7 +179,17 @@ namespace PotaTube
             Section(sb, "refresh.log", Read("refresh.log", 150));
             Section(sb, "What the modes offer", modes);
             Section(sb, "DirectX diagnostics (dxdiag /t)", DxDiag());
-            return Anonymous(sb.ToString());
+            return Anonymous(English(sb.ToString()));
+        }
+
+        // Only the message of the user is in another language (and the names of videos and channels, which are what they are).
+        // Left out: the texts of the program given to the player, and what Windows says about its error in yt-dlp (the number stays).
+        const string PlayerTexts = "player-(?:opening|closing|noads|cannot-play|back|next|stop|then|why-[a-z]+)=";
+        static string English(string t)
+        {
+            t = Regex.Replace(t, @"^.*'script-opts-append' = '" + PlayerTexts + @".*\r?\n", "", RegexOptions.Multiline);
+            t = Regex.Replace(t, "'--script-opts-append=" + PlayerTexts + @".*?(?:'(?= '--|\r?$| https?:| '?ytdl:)|(?= … \())", "", RegexOptions.Multiline);
+            return Regex.Replace(t, @"(\[WinError \d+\])[^(\r\n]*", "$1 ");
         }
 
         static void Section(StringBuilder sb, string title, string text)
@@ -185,7 +209,7 @@ namespace PotaTube
                 var a = File.ReadAllLines(f, Files.Utf8);
                 return string.Join("\n", a.Skip(Math.Max(0, a.Length - lines)));
             }
-            catch (Exception e) { return "cannot be read: " + e.Message; }
+            catch (Exception e) { return "cannot be read: " + Files.Why(e); }
         }
 
         // the player's record: the start (versions, graphics, chosen format), every warning and error, the end.
@@ -215,7 +239,7 @@ namespace PotaTube
                 }
                 return sb.ToString();
             }
-            catch (Exception e) { return "cannot be read: " + e.Message; }
+            catch (Exception e) { return "cannot be read: " + Files.Why(e); }
         }
 
         static string DxDiag()
@@ -243,7 +267,7 @@ namespace PotaTube
                 }
                 return string.Join("\n", keep);
             }
-            catch (Exception e) { return "dxdiag failed: " + e.Message; }
+            catch (Exception e) { return "dxdiag failed: " + Files.Why(e); }
             finally { try { File.Delete(f); } catch { } }
         }
 

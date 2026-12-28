@@ -41,10 +41,10 @@ namespace PotaTube
             try { int most = LargestScreen(); if (most > 0) h.ScreenHeight = most; } catch { }
             h.Adapter = PrimaryAdapter();
             try { if (h.Adapter != "") h.Driver = DriverOf(h.Adapter); } catch { }
-            try { h.DetectProcessor(); } catch (Exception e) { Files.Error("processor detection: " + e.Message); }
-            try { if (Environment.GetEnvironmentVariable("POTATUBE_ONLY_DXVA2") == null) h.DetectDecoders(); } catch (Exception e) { Files.Error("graphics detection: " + e.Message); }
+            try { h.DetectProcessor(); } catch (Exception e) { Files.Error("processor detection: " + Files.Why(e)); }
+            try { if (Environment.GetEnvironmentVariable("POTATUBE_ONLY_DXVA2") == null) h.DetectDecoders(); } catch (Exception e) { Files.Error("graphics detection: " + Files.Why(e)); }
             if (h.MaxResolution.Count == 0)
-                try { h.DetectDxva2(); } catch (Exception e) { Files.Error("graphics detection (DXVA2): " + e.Message); }
+                try { h.DetectDxva2(); } catch (Exception e) { Files.Error("graphics detection (DXVA2): " + Files.Why(e)); }
             h.Choose();
             Files.Log("hardware.log", h + (h.Driver == "" ? "" : ", " + h.Driver) + "; screen " + h.ScreenHeight + ", cores " + h.Cores + " -> " + h.Codec + " " + h.Resolution + "p " + h.Fps + " fps");
             return h;

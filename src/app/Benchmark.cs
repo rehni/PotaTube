@@ -110,7 +110,7 @@ namespace PotaTube
             }
             catch (Exception e)
             {
-                if (!cancelled && (mpv == null || !mpv.HasExited)) { Failure = "error"; Files.Error("benchmark: " + e.Message); }
+                if (!cancelled && (mpv == null || !mpv.HasExited)) { Failure = "error"; Files.Error("benchmark: " + Files.Why(e)); }
                 else cancelled = true;
             }
             finally
@@ -315,7 +315,7 @@ namespace PotaTube
             Files.Log("hardware.log", "Test started: " + h + (h.Driver == "" ? "" : ", " + h.Driver) + "; screen " + h.ScreenHeight + ", cores " + h.Cores);
             new Thread(() =>
             {
-                try { b.Run(h, a); } catch (Exception e) { b.Failure = "error"; Files.Error("benchmark: " + e); }
+                try { b.Run(h, a); } catch (Exception e) { b.Failure = "error"; Files.Error("benchmark: " + Files.Whole(e)); }
                 Win.Dispatcher.BeginInvoke(new Action(() => BenchmarkDone(b, alone, from)));
             }) { IsBackground = true }.Start();
         }

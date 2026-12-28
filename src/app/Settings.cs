@@ -61,7 +61,7 @@ namespace PotaTube
             if (v.benchFrom == null) v.benchFrom = "";
             Current = v;
         }
-        public static void Save() { try { Files.Write(FilePath, Current); } catch (Exception e) { Files.Error("settings: " + e.Message); } }
+        public static void Save() { try { Files.Write(FilePath, Current); } catch (Exception e) { Files.Error("settings: " + Files.Why(e)); } }
         // the modes for children (Kids, Young); Senior is unrestricted with its own topics
         public static bool Kids { get { return Current.kids == 1 || Current.kids == 2; } }
         public static bool Young { get { return Current.kids == 1; } }
@@ -108,10 +108,20 @@ namespace PotaTube
                 }
             return v;
         }
+        // Errors of .NET in English, whatever the language of Windows is: they go into the logs and reports. Called first of all;
+        // the language of Windows and its words for the menu of the text boxes are kept from before.
+        public static CultureInfo Windows = CultureInfo.CurrentUICulture;
+        public static string[] EditWords = { "Cut", "Copy", "Paste" };
+        public static void EnglishMessages()
+        {
+            Windows = CultureInfo.CurrentUICulture;
+            EditWords = new[] { System.Windows.Input.ApplicationCommands.Cut.Text, System.Windows.Input.ApplicationCommands.Copy.Text, System.Windows.Input.ApplicationCommands.Paste.Text };
+            CultureInfo.DefaultThreadCurrentUICulture = System.Threading.Thread.CurrentThread.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+        }
         // By the display language of Windows; unknown language = English
         public static string FromWindows()
         {
-            string k = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            string k = Windows.TwoLetterISOLanguageName;
             return All.ContainsKey(k) ? k : "en";
         }
         public static string Code { get { return Settings.Current.language == "" ? FromWindows() : Settings.Current.language; } }
@@ -180,7 +190,7 @@ namespace PotaTube
                 try { if (Detect(v) == "kids") { ok = true; recognized = DateTime.Now; break; } }
                 catch (Exception e)
                 {
-                    if (++failures == samples.Length) Files.Error("audience detection: " + e.Message);
+                    if (++failures == samples.Length) Files.Error("audience detection: " + Files.Why(e));
                     else if (e is WebException && Files.FirewallWait > 0 && !Files.Wait(Files.FirewallWait, stop)) break;
                 }
             }

@@ -97,7 +97,7 @@ static partial class Launcher
             foreach (var f in Directory.GetFiles(data).Where(f => !f.EndsWith(".log") && new FileInfo(f).Length < 50 << 20)) File.Copy(f, Path.Combine(backupDir, Path.GetFileName(f)));
             File.WriteAllText(F("backup", "version"), v);
         }
-        catch (Exception e) { Log("Data backup: " + e.Message); }
+        catch (Exception e) { Log("Data backup: " + Why(e)); }
     }
     static void RestoreData(string v)
     {
@@ -106,12 +106,20 @@ static partial class Launcher
             if (!Directory.Exists(backupDir) || !File.Exists(F("backup", "version")) || File.ReadAllText(F("backup", "version")) != v) return;
             foreach (var f in Directory.GetFiles(backupDir)) File.Copy(f, Path.Combine(data, Path.GetFileName(f)), true);
         }
-        catch (Exception e) { Log("Data restore: " + e.Message); }
+        catch (Exception e) { Log("Data restore: " + Why(e)); }
     }
 
     [STAThread]
+    // What went wrong, always in English: .NET answers in the language set in Main, errors of Windows itself only by their number
+    static string Why(Exception e)
+    {
+        var w = e as System.ComponentModel.Win32Exception;
+        return (w != null ? "Windows error " + w.NativeErrorCode : e.Message) + (e.InnerException != null ? " (" + Why(e.InnerException) + ")" : "");
+    }
+
     static int Main(string[] arg)
     {
+        System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = Thread.CurrentThread.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
         if (arg.Length > 0 && arg[0] == "--check") return 0;       // trial of a new launcher before the replacement
         Process p;
         bool first;
@@ -131,14 +139,14 @@ static partial class Launcher
             }
             catch (Exception e)
             {
-                Log("ERROR: " + e.Message);
+                Log("ERROR: " + Why(e));
                 ShowMessage("The application could not be started.");
                 return 1;
             }
         }
         // the application runs; the start lock is free, updates have their own
         using (new Mutex(true, @"Local\PotaTubeUpdates" + Suffix, out first))
-            if (first) try { RunUpdates(p); } catch (Exception e) { Log("ERROR: " + e.Message); }
+            if (first) try { RunUpdates(p); } catch (Exception e) { Log("ERROR: " + Why(e)); }
         // the application ended to use a downloaded update: start again, hidden next to the clock
         try
         {
@@ -152,7 +160,7 @@ static partial class Launcher
                 if (!string.IsNullOrEmpty(message)) ShowRestarting(message, next);
             }
         }
-        catch (Exception e) { Log("Restart: " + e.Message); }
+        catch (Exception e) { Log("Restart: " + Why(e)); }
         return 0;
     }
     const int RestartCode = 4;
@@ -234,7 +242,7 @@ static partial class Launcher
                 try { p = Process.Start(psi); }
                 catch (Exception e)
                 {
-                    Log("Version " + v.version + " cannot be started: " + e.Message);
+                    Log("Version " + v.version + " cannot be started: " + Why(e));
                     File.WriteAllText(F("attempts", v.version), "99");
                     tried.Add(v.version);
                     if (!broken && Versions("app").Count > tried.Count) { File.WriteAllText(F("broken", v.version), ""); RestoreData(v.version); }

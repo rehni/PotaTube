@@ -215,7 +215,7 @@ English · Čeština · Slovenčina · Deutsch · Français · Español · Portu
 - **YouTube account**, optional, in the menu on the left: sign in once in a small window of Google (the password is typed only there), see who is signed in, sign out from the computer.
   PotaTube remembers the sign-in, not the password, and renews it by itself when it can.
   Only a video YouTube gives just to a signed-in user is tried once more with it; videos for adults never in the Kids and Young modes.
-- **Report a problem** from Settings > Program: what you write goes to the developer with information about the computer, how the last videos played (dropped frames, errors of the player) and what each mode offers. No account needed, you can see everything before it is sent.
+- **Report a problem** from Settings > Program: what you write goes to the developer with information about the computer, how the last videos played (dropped frames, errors of the player) and what each mode offers. No account needed, you can see everything before and after it is sent.
 - **For parents** shows what was played, what was watched to the end and how much time was spent.
 - **Parental lock**: with a PIN of 4 digits, Settings, For parents and hiding videos are only for those who know it, so a child cannot change the mode or the playback.
   The PIN is typed on big buttons on the screen. After 5 wrong attempts it waits a minute. A forgotten PIN? Delete the file `data\parental-lock.txt` shown in Settings.

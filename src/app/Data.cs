@@ -91,6 +91,19 @@ namespace PotaTube
             catch { }
         }
         public static void Error(string text) { Log("errors.log", text); }
+        // What went wrong, for the logs: always in English. The messages of .NET are (Language.EnglishMessages), those of Windows itself
+        // come in the language of Windows, so only their number is written.
+        public static string Why(Exception e)
+        {
+            var w = e as System.ComponentModel.Win32Exception; var s = e as System.Net.Sockets.SocketException;
+            string text = s != null ? "network error " + s.ErrorCode + " " + s.SocketErrorCode
+                : w != null ? "Windows error " + w.NativeErrorCode
+                : e is System.Runtime.InteropServices.ExternalException ? e.GetType().Name + " 0x" + ((System.Runtime.InteropServices.ExternalException)e).ErrorCode.ToString("X8")
+                : e.GetType() == typeof(IOException) && ((uint)e.HResult >> 16) == 0x8007 && (e.HResult & 0xFFFF) != 32 ? "file error " + (e.HResult & 0xFFFF)
+                : e.Message;
+            return e.InnerException == null ? text : text + " (" + Why(e.InnerException) + ")";
+        }
+        public static string Whole(Exception e) { return e.GetType().Name + ": " + Why(e) + Environment.NewLine + e.StackTrace; }
         // For development: a firewall that asks about the first connection of a program blocks it before the user answers.
         // POTATUBE_FIREWALL_WAIT=<seconds> tries a failed connection again after that time. Off (0) by default, to stay fast.
         public static readonly int FirewallWait = ReadFirewallWait();
@@ -117,7 +130,7 @@ namespace PotaTube
             {
                 if (!File.Exists(x)) continue;
                 try { var v = Json().Deserialize<T>(File.ReadAllText(x, Utf8)); if (v != null) return v; }
-                catch (Exception e) { Error("cannot read " + Path.GetFileName(x) + ": " + e.Message); }
+                catch (Exception e) { Error("cannot read " + Path.GetFileName(x) + ": " + Files.Why(e)); }
             }
             return null;
         }
