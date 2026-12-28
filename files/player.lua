@@ -49,6 +49,7 @@ local pos, max_pos, duration, watched = 0, 0, 0, 0
 local state = 'loading'            -- loading / playing / failed / quit
 local visible_until = 0
 local volume_open = false          -- the volume slider is shown: mouse over the speaker or the slider
+local volume_opened = 0            -- when the mouse opened it
 local volume_until = 0             -- ... or for a while after a change by the wheel or the keys
 local dragging = false             -- the volume slider is being dragged
 local ov = mp.create_osd_overlay('ass-events')
@@ -265,6 +266,20 @@ local function set_volume(v, no_save)
     end
 end
 
+-- A click on the speaker or M: silent, once more: back to exactly the volume before. The silence is not written to volume.txt,
+-- so the next video from the window starts with that volume. A volume that went down to 0 by the slider or the wheel
+-- returns to the one before dragging, at least 20.
+local last_volume, muted_from = mp.get_property_number('volume', 100), nil
+mp.observe_property('volume', 'number', function(_, v)
+    if not v or v < 0.5 then return end
+    muted_from = nil
+    if not dragging then last_volume = v end
+end)
+local function toggle_mute()
+    local v = mp.get_property_number('volume', 100)
+    if v >= 0.5 then muted_from = v; set_volume(0, true) else set_volume(muted_from or math.max(20, last_volume)) end
+end
+
 -- ---------------- controls ----------------
 local function show() visible_until = mp.get_time() + 3; draw() end
 local function pause() if state == 'playing' then mp.commandv('cycle', 'pause'); show() end end
@@ -277,7 +292,11 @@ end
 local quit
 local function click(ev)
     if ev.event == 'up' then
-        if dragging then dragging = false; follow_mouse() end
+        if dragging then
+            dragging = false; follow_mouse()
+            local v = mp.get_property_number('volume', 100)
+            if v >= 0.5 then last_volume = v end
+        end
         return
     elseif ev.event ~= 'down' and ev.event ~= 'press' then return end
     if state == 'failed' then quit() return end
@@ -291,7 +310,11 @@ local function click(ev)
         dragging = ev.event == 'down'
         follow_mouse(dragging)
     elseif w and y >= bar.top and x >= bar.hl then
-        volume_open = true; show()      -- speaker: only show the controls with the volume slider
+        -- speaker: silent and back. When the slider is not shown yet, the click only shows it; so does the first touch of a finger,
+        -- which moves the mouse there right before the click
+        if visible and mp.get_time() - volume_opened > 0.2 then toggle_mute() end
+        volume_open, volume_until = true, mp.get_time() + 3      -- a finger that left the screen is no mouse over the speaker
+        show()
     elseif w and y >= bar.top and x >= bar.x1 - 12 * s then
         if x > bar.x2 + 12 * s or duration <= 0 then show() return end
         local p = math.max(0, math.min(1, (x - bar.x1) / (bar.x2 - bar.x1)))
@@ -321,12 +344,9 @@ local function wheel(o)
 end
 mp.add_forced_key_binding('WHEEL_UP', 'louder', wheel(5))
 mp.add_forced_key_binding('WHEEL_DOWN', 'quieter', wheel(-5))
--- M: silent, again M: back to the volume before
-local last_volume = mp.get_property_number('volume', 100)
-mp.observe_property('volume', 'number', function(_, v) if v and v >= 0.5 then last_volume = v end end)
 local function mute()
     if state ~= 'playing' then return end
-    if mp.get_property_number('volume', 100) >= 0.5 then set_volume(0) else set_volume(last_volume >= 0.5 and last_volume or 50) end
+    toggle_mute()
     volume_until = mp.get_time() + 2
     show()
 end
@@ -359,7 +379,9 @@ mp.observe_property('mouse-pos', 'native', function(_, v)
     if w then
         local over_speaker = v.x >= bar.hl and v.y >= bar.top
         local over_slider = v.x >= bar.hl and v.y >= bar.hl_panel and v.y < bar.top
+        local before = volume_open or mp.get_time() <= volume_until
         volume_open = over_speaker or (over_slider and (volume_open or mp.get_time() <= volume_until))
+        if volume_open and not before then volume_opened = mp.get_time() end
     end
     show()
 end)

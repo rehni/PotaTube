@@ -43,6 +43,7 @@ How the program works inside and what to watch out for. The structure of the fol
   The screen shown when the clicked video does not load (the reason from yt-dlp's error, `why_of` in `player.lua`): `-Failed bot -Language cs`.
   The screen while the next video of the queue loads: `-Next 'title|channel;title|channel;title|channel' -Language cs` (its pictures, `overlay-add` from `QueueForPlayer` in `MainWindow.cs`, are gray rectangles there).
   Several states in one picture: `tools\side-by-side.ps1 -Out compare.png -Crop x,y,w,h -Zoom 3 a.jpg b.jpg …`.
+- The mouse and the volume in the player: `tools\test-player.ps1` (a few seconds, no window, a made-up mouse and clock; exit code = errors).
 - The slow test computer has a Pentium 987 (2 cores) and Intel HD graphics: hardware decoding of H.264 only, up to 1080p, no usable OpenGL. 720p and 30 fps is chosen there.
 - Automatic playback values come from the driver of the graphics card (`Hardware.cs`). When more than 10 % of frames of a video watched for a minute are dropped
   (`FRAMES` lines of `player.lua`), `CheckStutter` in `MainWindow.cs` lowers them one step and remembers it in `settings.json` (`autoMaxFps`, `autoMaxResolution`).
