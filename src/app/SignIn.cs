@@ -38,6 +38,9 @@ namespace PotaTube
         {
             get
             {
+#if TEST
+                if (TestRuntime != null) return TestRuntime();
+#endif
                 const string key = @"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
                 foreach (var k in new[] { @"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\" + key, @"HKEY_LOCAL_MACHINE\SOFTWARE\" + key, @"HKEY_CURRENT_USER\Software\" + key })
                 {
@@ -65,22 +68,27 @@ namespace PotaTube
             }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Lowest, Name = "webview2" }.Start();
         }
 
-        // Downloads Microsoft's installer and runs it hidden; true when the runtime is there afterwards
-        public static bool InstallRuntime()
+        // Downloads Microsoft's installer and runs it hidden; true when the runtime is there afterwards.
+        // One at a time: whoever wants to sign in while it is being installed in the background waits for that installation.
+        static readonly object installing = new object();
+        public static bool InstallRuntime() { lock (installing) return RuntimeInstalled || InstallRuntimeNow(); }
+        static bool InstallRuntimeNow()
         {
-            string f = Path.Combine(Path.GetTempPath(), "MicrosoftEdgeWebview2Setup.exe");
+            string f = Path.Combine(Path.GetTempPath(), "MicrosoftEdgeWebview2Setup-" + Guid.NewGuid().ToString("N") + ".exe");
+            var time = Stopwatch.StartNew(); string code = "still running";
             try
             {
 #if TEST
+                if (TestInstall != null) { TestInstall(); return RuntimeInstalled; }
                 TestNet.Download(RuntimeInstaller, f);
 #else
                 using (var wc = new WebClient()) wc.DownloadFile(RuntimeInstaller, f);
 #endif
                 using (var p = Process.Start(new ProcessStartInfo(f, "/silent /install") { UseShellExecute = false, CreateNoWindow = true }))
-                    if (!p.WaitForExit(15 * 60 * 1000)) Files.Error("WebView2 installation did not end in 15 minutes");
-                Files.Log("hardware.log", "WebView2 installed: " + RuntimeInstalled);
+                    if (p.WaitForExit(15 * 60 * 1000)) code = "0x" + p.ExitCode.ToString("X"); else Files.Error("WebView2 installation did not end in 15 minutes");
+                Files.Log("hardware.log", "WebView2 installed: " + RuntimeInstalled + ", installer's code " + code + " after " + (int)time.Elapsed.TotalSeconds + " s");
             }
-            catch (Exception e) { Files.Error("installing WebView2: " + e.Message); }
+            catch (Exception e) { Files.Error("installing WebView2: " + e.Message + (e.InnerException != null ? " " + e.InnerException.Message : "")); }
             finally { try { File.Delete(f); } catch { } }
             return RuntimeInstalled;
         }
@@ -141,6 +149,7 @@ namespace PotaTube
         }
 
 #if TEST
+        public static Func<bool> TestRuntime; public static Action TestInstall;      // a made-up installation of WebView2
         public static Action<CoreWebView2> Prepare;      // the test answers instead of Google and YouTube (Test.cs)
 #endif
         // Without the YouTube cookies of the window, a new LOGIN_INFO is certainly a new sign-in; the one to Google stays

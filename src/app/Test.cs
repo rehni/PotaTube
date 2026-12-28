@@ -425,6 +425,15 @@ namespace PotaTube
         // to YouTube, which gives a new sign-in) or not (its page waits for the user).
         async Task TestSignInRenew()
         {
+            // the user wants to sign in while WebView2 is being installed in the background: waits for it, no second installation
+            bool runtime = false; int installations = 0;
+            SignIn.TestRuntime = () => runtime; SignIn.TestInstall = () => { installations++; System.Threading.Thread.Sleep(1500); runtime = true; };
+            var background = Task.Run(() => SignIn.InstallRuntime()); await Task.Delay(300);
+            var clicked = WebViewReady();
+            Check("says that the window is being prepared", installingWebView && Element<TextBlock>("TxtSignIn").Text == T("account-installing"), "");
+            Check("waits for the installation in the background", await clicked && await background && installations == 1, installations + " installation");
+            SignIn.TestRuntime = null; SignIn.TestInstall = null;
+
             bool known = true; int given = 0; var asked = new List<string>();
             SignIn.Prepare = core =>
             {
@@ -648,8 +657,12 @@ namespace PotaTube
             Check("report without the user's name", !r.ToLowerInvariant().Contains(Environment.UserName.ToLowerInvariant() + "\\") && !r.Contains("Machine name"), "");
             if (Environment.GetEnvironmentVariable("POTATUBE_FEEDBACK_URL") == null) return;
             SendFeedback(false);
+            var form = new[] { "FeedbackText", "BtnFeedbackSend", "BtnFeedbackShow" };
+            Check("the form is locked while sending", form.All(n => !Element<UIElement>(n).IsEnabled), "");
+            Element<ScrollViewer>("SettingsPage").ScrollToEnd(); await Task.Delay(300); Screenshot("window-feedback-sending");
             while (feedbackBusy && sw.Elapsed.TotalSeconds < 300) await Task.Delay(200);
             string status = Element<TextBlock>("TxtFeedbackStatus").Text;
+            Check("the form is open again", form.All(n => Element<UIElement>(n).IsEnabled) && Element<TextBox>("FeedbackText").Text == "", "");
             Check("report sent", status == Language.T("feedback-sent", status.Split(' ').Last().TrimEnd('.')), status);
             Element<ScrollViewer>("SettingsPage").ScrollToEnd(); await Task.Delay(300);
             Screenshot("window-feedback-sent");

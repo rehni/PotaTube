@@ -85,6 +85,7 @@ How the program works inside and what to watch out for. The structure of the fol
 
 - Optional, page YouTube account in the left menu (`SignIn.cs`). The user signs in to Google in a window of Microsoft Edge WebView2 (the libraries in `lib\webview2`, copied by the build;
   the runtime is part of Windows, when missing the app installs it in the background a few minutes after the start with Microsoft's bootstrapper, without administrator rights).
+  Only one installation runs at a time: a user who wants to sign in meanwhile waits for it.
   WebView2 does not need Edge and never falls back to Internet Explorer.
 - Its YouTube cookies go to `data\youtube-signin.txt` (cookie file of yt-dlp), the name of the account to `data\youtube-account.txt`, the window's profile to `data\cache\webview`.
   They never go into reports (`Feedback.cs` says only yes or no). Signing out deletes all three.

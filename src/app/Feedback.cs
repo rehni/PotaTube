@@ -31,11 +31,17 @@ namespace PotaTube
             Element<Button>("BtnFeedbackShow").Click += (s, e) => SendFeedback(true);
         }
 
+        // While it is being sent the message cannot be changed any more: what the user sees is what goes out
+        void LockFeedback()
+        {
+            foreach (var n in new[] { "FeedbackText", "BtnFeedbackSend", "BtnFeedbackShow" }) Element<UIElement>(n).IsEnabled = !feedbackBusy;
+        }
+
         // show = only save the report and open it in Notepad
         void SendFeedback(bool show)
         {
             if (feedbackBusy) return;
-            feedbackBusy = true;
+            feedbackBusy = true; LockFeedback();
             var status = Element<TextBlock>("TxtFeedbackStatus");
             string message = Element<TextBox>("FeedbackText").Text.Trim();
             status.Text = T("feedback-collecting");
@@ -77,7 +83,7 @@ namespace PotaTube
                 }
                 Win.Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    feedbackBusy = false; status.Text = result;
+                    feedbackBusy = false; LockFeedback(); status.Text = result;
                     if (sent) Element<TextBox>("FeedbackText").Text = "";
                 }));
             });
