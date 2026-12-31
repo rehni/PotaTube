@@ -198,8 +198,8 @@ English · Čeština · Slovenčina · Deutsch · Français · Español · Portu
 
 - **Four modes**, chosen in Settings under **Who is watching** and shown in the middle of the header (all but Unrestricted):
   - **Unrestricted**: everything, as on YouTube. This is where a new installation starts, unless another mode is chosen in the installer (then the first start opens Settings with the parental lock).
-  - **Kids**: only videos that YouTube marks as made for kids, and full-length fairy tales (YouTube rarely marks films, so they come in when YouTube's restricted mode allows them). For the youngest.
-  - **Young**: for older children. Science, animals, space, Lego, Minecraft, drawing, sport… Every video must pass YouTube's restricted mode,
+  - **Kids**: only videos that YouTube marks as made for kids, with children's songs, and full-length fairy tales (YouTube rarely marks films, so they come in when YouTube's restricted mode allows them). For the youngest.
+  - **Young**: for older children. Science, animals, space, Lego, Minecraft, drawing, sport, music… Songs YouTube Music marks as explicit are left out, also a song that cannot be checked. Every video must pass YouTube's restricted mode,
     and word lists in 20 languages leave out videos for the smallest (nursery rhymes, Peppa, Thomas…) and horror, violence or pranks.
     Videos in the chosen language come first, English ones too: older children know a bit of English or read subtitles.
   - **Senior**: everything, with topics older people like first: exercise and health, old songs and brass bands, history, nature and travel documentaries,

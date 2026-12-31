@@ -101,7 +101,7 @@ namespace PotaTube
         static Video Read(object r, string source)
         {
             string id = Text(r, "videoId"); int length = Seconds(Text(Get(r, "lengthText"), "simpleText"));
-            if (id == null || id.Length != 11 || !Refresher.LengthFits(length)) return null;       // a live stream has no length
+            if (id == null || id.Length != 11 || !Refresher.LengthFits(length, source)) return null;       // a live stream has no length
             var owner = Get(r, "ownerText") ?? Get(r, "longBylineText");
             var channel = All(owner, "browseEndpoint").Select(b => Text(b, "browseId")).FirstOrDefault();
             return new Video { id = id, title = Runs(Get(r, "title")), channel = Runs(owner), channelId = channel ?? "", duration = length, source = source, added = DateTime.Now.ToString("o"), audience = Audience.Allowed };
@@ -115,14 +115,14 @@ namespace PotaTube
         }
 
         // reading of the answer
-        static object Get(object o, string key) { var d = o as IDictionary<string, object>; object x; return d != null && d.TryGetValue(key, out x) ? x : null; }
+        internal static object Get(object o, string key) { var d = o as IDictionary<string, object>; object x; return d != null && d.TryGetValue(key, out x) ? x : null; }
         static string Text(object o, string key) { return Get(o, key) as string; }
-        static string Runs(object o)
+        internal static string Runs(object o)
         {
             var runs = Get(o, "runs") as IEnumerable;
             return runs == null ? Text(o, "simpleText") ?? "" : string.Concat(runs.Cast<object>().Select(r => Text(r, "text")));
         }
-        static IEnumerable<object> All(object o, string key)
+        internal static IEnumerable<object> All(object o, string key)
         {
             var d = o as IDictionary<string, object>;
             if (d != null)

@@ -319,10 +319,11 @@ namespace PotaTube
             var parts = Language.All.Values.Where(j => j.ContainsKey(key)).Select(j => string.Join("|", BlockedWords.Split(j[key]).Where(w => !off.Contains(w)))).Where(p => p.Length > 0).ToList();
             return new Regex(parts.Count == 0 ? "(?!)" : string.Join("|", parts.Select(p => "(" + p + ")")), M);
         }
-        static readonly Regex kidsWords = Words("kids-words"), littleWords = Words("little-words"), fairyWords = Words("fairy-words");
+        static readonly Regex kidsWords = Words("kids-words"), littleWords = Words("little-words"), fairyWords = Words("fairy-words"), songWords = Words("song-words");
         static Regex blockWords = Words("young-block");
         public static void ReadBlockedWords() { blockWords = Words("young-block"); }
         public static bool LooksForKids(string t) { return kidsWords.IsMatch(t); }
+        public static bool LooksLikeSong(string t) { return songWords.IsMatch(t); }
         public static bool FairyTale(string t) { return fairyWords.IsMatch(t); }
         // Young: videos for the smallest children, and words of topics not suitable for them (horror, violence, pranks...)
         public static bool ForLittleOnes(string t) { return littleWords.IsMatch(t); }

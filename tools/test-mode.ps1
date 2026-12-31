@@ -17,6 +17,7 @@
 #   tools\test-mode.ps1 -Mode firststart -Settings '{"language":"cs","kids":2}'   the first start in a mode the installer chose opens Settings > Limits (window-first-start.png)
 #   tools\test-mode.ps1 -Mode refresh -Data <folder with catalog-cs.json>   one real refresh of a full catalog, it asks YouTube (run it seldom)
 #   tools\test-mode.ps1 -Mode safesearch      the search in YouTube's restricted mode (SafeSearch.cs), its videos checked one by one, about 35 queries (run it seldom)
+#   tools\test-mode.ps1 -Mode songs -Settings '{"language":"cs","kids":1}'   songs in Young are checked for explicit lyrics (Songs.cs), about 100 queries (run it seldom); POTATUBE_QUERIES=topics: the song topics of every language
 #   tools\test-mode.ps1 -Mode restart         countdown, restart with the window and the launcher's "updating" window (window-restarting.png)
 # The tools are linked from the installed PotaTube and the test build connects through curl.exe, so the firewall does not ask (docs\DEVELOPING.md).
 param([Parameter(Mandatory)][string]$Mode, [string]$Work = "$env:TEMP\potatube-test\mode", [string]$Language = 'cs', [string]$Settings = '', [int]$Seconds = 180, [string]$Data = '',

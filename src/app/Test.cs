@@ -299,6 +299,7 @@ namespace PotaTube
                         Check("interests file", File.Exists(Paths.InData("interests" + Settings.ModeSuffix + ".json")), Settings.ModeSuffix);
                     }
                     else if (co == "safesearch") await TestSafeSearch();
+                    else if (co == "songs") await TestSongs();
                     else if (co == "refresh")
                     {
                         // one real refresh of the catalog given with -Data (asks YouTube, only a few queries)
@@ -378,11 +379,59 @@ namespace PotaTube
             Settings.Current.language = original; Settings.Current.kids = 1; ApplyTexts(); ShowSettings();
         }
 
+        // Songs in Young (Songs.cs): the comparison of names without the internet, then real songs, then (POTATUBE_QUERIES=topics) the first topics of every language
+        async Task TestSongs()
+        {
+            Func<string, string, List<Songs.Song>, bool> isClean = (a, b, c) => Songs.Judge(a, b, c) == Songs.Clean;
+            Func<string, string, bool, Songs.Song> song = (a, b, c) => new Songs.Song { Title = a, Artists = b, Marked = c };
+            Check("the same song without the mark", isClean("Jelen - Za tebou (Official Music Video)", "Jelen", new List<Songs.Song> { song("Za tebou", "Jelen", false), song("Other", "Jelen", true) }), "");
+            Check("a version with the mark refuses it", !isClean("Singer - Song (Official Video)", "Singer", new List<Songs.Song> { song("Song", "Singer", false), song("Song (feat. X)", "Singer & X", true) }), "");
+            Check("another artist does not count", !isClean("Dua Lipa - Levitating", "Dua Lipa", new List<Songs.Song> { song("Levitating", "Zoom Karaoke", false) }), "");
+            Check("whole words, accents do not matter", !isClean("Artist - Stay with me", "Artist", new List<Songs.Song> { song("Sta", "Artist", false) }) && isClean("Nerikej, co ma se stat", "EWA FARNA", new List<Songs.Song> { song("Neříkej, co má se stát", "Ewa Farna", false) }), "");
+            Check("unknown song of an artist with explicit songs", Songs.Judge("Rapper - New", "Rapper", new List<Songs.Song> { song("A", "Rapper", true), song("B", "Rapper", true), song("C", "Rapper", false) }) == Songs.Explicit && Songs.Judge("LEGO - Big castle", "Bricks", new List<Songs.Song> { song("Castle", "Someone", true) }) == Songs.Unchecked, "");
+            Check("looks like a song", Picker.LooksLikeSong("X - Y (Official Video)") && Picker.LooksLikeSong("Y Calin - Topic") && Picker.LooksLikeSong("A feat. B") && !Picker.LooksLikeSong("LEGO shark 10 ft. long") && !Picker.LooksLikeSong("How to draw a fox"), "");
+            Check("a song is offered only when checked", !Audience.Suitable(Audience.Allowed, "X - Y (Official Video)", "X", "", 200) && Audience.Suitable(Songs.Clean, "X - Y (Official Video)", "X", "", 200)
+                && !Audience.Suitable(Songs.Unchecked, "Mix", "X", "", 200) && !Audience.Suitable(Songs.Explicit, "Mix", "X", "", 200) && Audience.Suitable(Audience.Allowed, "How to draw a fox", "X", "", 200), "");
+            if (Environment.GetEnvironmentVariable("POTATUBE_QUERIES") == "topics")
+            {
+                string kept = Settings.Current.language;
+                foreach (var l in Language.All.Keys.ToList())
+                {
+                    Settings.Current.language = l;
+                    foreach (var key in new[] { "songs-young", "songs-kids" })
+                    {
+                        string q = Language.All[l][key].Split(';')[0].Trim();
+                        var found = await Task.Run(() => SafeSearch.Find(q, 18, l == "zh" ? "zh-CN" : l, "song", () => false)) ?? new List<Video>();
+                        string more = "";
+                        if (key == "songs-young")
+                        {
+                            foreach (var v in found) v.audience = Songs.Unchecked;
+                            var some = found.Take(8).ToList(); await Task.Run(() => Songs.CheckAll(some, () => false, (v, a) => v.audience = a, 2, 300));
+                            more = ", of " + some.Count + " checked clean " + some.Count(v => v.audience == Songs.Clean);
+                        }
+                        L(l + " " + key + ": " + found.Count + more + " | " + string.Join(" / ", found.Take(5).Select(v => (v.audience == Songs.Clean ? "+" : "") + v.title)));
+                        await Task.Delay(700);
+                    }
+                }
+                Settings.Current.language = kept; return;
+            }
+            foreach (var x in new[] { "+Ewa Farna", "+Marek Ztracený", "-Yzomandias", "-gangsta rap explicit" })
+            {
+                var t = Stopwatch.StartNew();
+                var list = await Task.Run(() => Refresher.SearchNow(x.Substring(1), SearchResults));
+                var offered = list.Where(v => Audience.Suitable(v.audience, v.title, v.channel, v.channelId, v.duration)).ToList();
+                var clean = offered.Where(v => v.audience == Songs.Clean).ToList();
+                Check("search " + x.Substring(1), x[0] == '+' ? clean.Count >= 5 : clean.Count <= 5 && offered.Count <= 12, list.Count + " found, offered " + offered.Count + ", clean songs " + clean.Count + ", " + t.ElapsedMilliseconds + " ms");
+                L("   offered: " + string.Join(" / ", offered.Take(12).Select(v => v.audience + ": " + v.title + " | " + v.channel)));
+                L("   refused: " + string.Join(" / ", list.Where(v => v.audience == Songs.Explicit).Take(10).Select(v => v.title)));
+            }
+        }
+
         async Task TestModes()
         {
             Action<string> print = t => { var v = Videos("new"); L(t + ": " + v.Count + " videos (" + string.Join(", ", v.GroupBy(x => x.audience ?? "unknown").Select(g => g.Key + " " + g.Count())) + "); " + string.Join(" / ", v.Take(6).Select(x => x.title))); };
             print("kids mode");
-            Check("young mode without unsuitable", Videos("new").All(v => (v.audience == "kids" || v.audience == "general" || v.audience == Audience.Allowed) && !Picker.ForLittleOnes(v.title + " " + v.channel) && !Picker.Blocked(v.title + " " + v.channel)), catalog.Values.Count(v => v.audience == "restricted") + " restricted, " + catalog.Values.Count(v => v.audience == "general") + " general in the catalog");
+            Check("young mode without unsuitable", Videos("new").All(v => (v.audience == "kids" || v.audience == "general" || v.audience == Audience.Allowed || v.audience == Songs.Clean) && !Picker.ForLittleOnes(v.title + " " + v.channel) && !Picker.Blocked(v.title + " " + v.channel)), catalog.Values.Count(v => v.audience == "restricted") + " restricted, " + catalog.Values.Count(v => v.audience == "general") + " general in the catalog");
             Settings.Current.kids = 2; print("strict"); Check("strict only marked", Videos("new").All(v => v.audience == "kids"), ""); Settings.Current.kids = 1;
             foreach (var l in new[] { "en", "de" })
             {

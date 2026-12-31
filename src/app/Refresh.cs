@@ -47,6 +47,9 @@ namespace PotaTube
         // audience queries (one for each video) in one refresh, the rest next time
         const int AudienceQueries = 120, AudienceQueriesEmpty = 400;
         int audienceLeft;
+        // Young: songs asked about in one refresh (Songs.cs), the rest next time; videos of one song topic
+        const int SongQueries = 60, SongQueriesEmpty = 160, PerSongTopic = 25;
+        int songsLeft;
         bool full, limited;       // limited = YouTube refused, nothing more is asked
         public bool OnlyAudience;       // the catalog is fresh, only the audience of some videos is missing
         const int MaxVideos = 800;
@@ -115,7 +118,7 @@ namespace PotaTube
             {
                 lock (sync)
                 {
-                    Video v; if (catalog.TryGetValue(id, out v)) v.audience = audience;
+                    Video v; if (catalog.TryGetValue(id, out v)) v.audience = Settings.Young && v.source == "song" && audience == "general" ? Songs.Unchecked : audience;
                     if (history.ContainsKey(id)) audiences[id] = audience;
                     if (++done % 15 != 0) return;
                     SaveProgress();
@@ -125,6 +128,30 @@ namespace PotaTube
             audienceLeft -= n;
             if (!paused && YouTubePause.Active) limited = true;
             Log("  audience detected for " + n + " of " + id2.Count + " videos" + (Audience.Unavailable ? " (the YouTube mark cannot be recognized, words in the title decide)" : ""));
+        }
+
+        // Young: find out whether the songs have explicit lyrics, until then they are not offered
+        void CheckSongs()
+        {
+            if (!Settings.Young || cancelled || limited || songsLeft <= 0) return;
+            var songs = Songs.ToCheck(catalog.Values);
+            // played before this check existed
+            var played = history.Where(h => h.Value.ForThisMode && !catalog.ContainsKey(h.Key) && !audiences.ContainsKey(h.Key))
+                .Select(h => new Video { id = h.Key, title = h.Value.title, channel = h.Value.channel, duration = h.Value.duration, audience = h.Value.audience }).Where(Songs.NeedsCheck);
+            songs = songs.Concat(played).Take(songsLeft).ToList();
+            if (songs.Count == 0) return;
+            bool paused = YouTubePause.Active; int refused = 0;
+            int n = Songs.CheckAll(songs, () => cancelled, (v, audience) =>
+            {
+                lock (sync)
+                {
+                    v.audience = audience; if (audience == Songs.Explicit) refused++;
+                    if (history.ContainsKey(v.id)) audiences[v.id] = audience;
+                }
+            }, showEarly ? 3 : 1, showEarly ? 200 : 500);
+            songsLeft -= n;
+            if (!paused && YouTubePause.Active) limited = true;
+            Log("  songs checked: " + n + " of " + songs.Count + ", not offered (explicit, unknown or a long mix): " + refused);
         }
 
         string YtDlp(string arguments, out int exitCode)
@@ -151,7 +178,7 @@ namespace PotaTube
             }
         }
 
-        public static bool LengthFits(double seconds) { return seconds >= 150 && seconds <= 4 * 3600; }       // no short clips or endless loops
+        public static bool LengthFits(double seconds, string source) { return seconds >= (source == "song" ? Songs.MinSeconds : 150) && seconds <= 4 * 3600; }       // no short clips or endless loops
         static readonly string[] live = { "is_live", "is_upcoming", "post_live" };
         // Young: a search in the restricted mode of YouTube, all its videos are allowed; when it does not work, the usual one and each video is asked about
         List<Video> SearchList(string query, int count, string source)
@@ -179,7 +206,7 @@ namespace PotaTube
                 var c = r.TrimEnd('\r').Split(new[] { '\t' }, 6);
                 if (c.Length < 6 || c[0].Length != 11 || live.Contains(c[4])) continue;
                 double length; double.TryParse(c[1], NumberStyles.Float, CultureInfo.InvariantCulture, out length);
-                if (!LengthFits(length)) continue;
+                if (!LengthFits(length, source)) continue;
                 // the videos of a channel's page name it only as the playlist's; a video of several channels together has no channel id (NA)
                 list.Add(new Video { id = c[0], title = c[5], channel = c[2], channelId = c[3] == "NA" ? "" : c[3], duration = (int)length, source = source, added = DateTime.Now.ToString("o") });
             }
@@ -197,6 +224,8 @@ namespace PotaTube
             {
                 if (onlyLanguage && !Picker.InLanguage(n)) continue;
                 found++;
+                // what a song topic finds need not look like a song by its title (long mixes)
+                if (source == "song" && Settings.Young && n.audience == Audience.Allowed) n.audience = Songs.Unchecked;
                 Video s;
                 if (catalog.TryGetValue(n.id, out s))
                 {
@@ -207,13 +236,14 @@ namespace PotaTube
             }
             Log(string.Format("  {0} videos: {1}", found, address));
             DetectAudience(false);
+            CheckSongs();
             if (found > 0) SaveProgress();
             // new videos are offered after each search: the user may be waiting at the end of the list
             if (found > 0) Report(false);
         }
         static int Weight(string z) { return z == "similar" ? 2 : z == "source" ? 1 : 0; }
         // Young: older children know some English or read subtitles, so videos in other languages stay (those in the chosen language come first, Picker.Order)
-        void Search(string query, string source) { Find(query, PerSource, source, !Settings.Young, true); }
+        void Search(string query, string source) { Find(query, source == "song" ? PerSongTopic : PerSource, source, !Settings.Young, true); }
 
         // The search page (Search.cs): videos for what the user wrote, in the modes for children with their audience detected.
         // Throws WebException when nothing could be loaded. Called from a background thread.
@@ -226,7 +256,9 @@ namespace PotaTube
                 var byId = list.GroupBy(v => v.id).ToDictionary(g => g.Key, g => g.First());
                 string a;
                 if (known != null) foreach (var v in byId.Values) if (string.IsNullOrEmpty(v.audience) && known.TryGetValue(v.id, out a) && !Audience.Unknown(a)) v.audience = a;
+                    else if (Settings.Young && known.TryGetValue(v.id, out a) && (a == Songs.Clean || a == Songs.Explicit)) v.audience = a;
                 Audience.CheckAll(byId.Values.Where(v => string.IsNullOrEmpty(v.audience)).Select(v => v.id).ToList(), () => false, (id, audience) => { lock (byId) byId[id].audience = audience; }, 3, 0);
+                if (Settings.Young) Songs.CheckAll(Songs.ToCheck(byId.Values), () => false, (v, audience) => v.audience = audience, 4, 0);
             }
             return list;
         }
@@ -249,7 +281,9 @@ namespace PotaTube
                 showEarly = catalog.Values.Count(Suitable) < 30;
                 full = catalog.Values.Count(Suitable) >= FullCatalog;
                 audienceLeft = showEarly ? AudienceQueriesEmpty : AudienceQueries;
+                songsLeft = showEarly ? SongQueriesEmpty : SongQueries;
                 DetectAudience(true);
+                CheckSongs();
                 SaveProgress();
                 if (OnlyAudience) { Report(true); return; }
                 if (audiences.Count > 0 || showEarly) Report(false);
@@ -275,6 +309,14 @@ namespace PotaTube
                 foreach (var q in some(queries, 3)) Search(q, "search");
                 // full-length fairy tales for children (Audience.Suitable lets them into the Kids mode)
                 if (Settings.Kids) foreach (var q in some(Language.T("fairy-tales").Split(';').Select(q => q.Trim()).Where(q => q.Length > 0), 1)) Search(q, "fairy");
+                // songs: for children, and for Young any without explicit lyrics (Songs.cs)
+                if (Settings.Kids)
+                {
+                    string key = Settings.Young ? "songs-young" : "songs-kids";
+                    var songs = Language.T(key).Split(';').Select(q => q.Trim()).ToList();
+                    foreach (var q in some(songs, 1)) Search(q, "song");
+                    if (Settings.Young && Language.Code != "en") foreach (var q in some(Language.All["en"][key].Split(';').Select(q => q.Trim()), 1)) Search(q, "song");
+                }
                 // channels a parent allowed in the Kids mode
                 if (Settings.Kids && !Settings.Young) foreach (var k in some(AllowedChannels.Ids, 3)) Find("https://www.youtube.com/channel/" + k + "/videos", 30, "source", false);
                 // what the user often searches for (Interests.cs)

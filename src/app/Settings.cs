@@ -151,7 +151,7 @@ namespace PotaTube
         public const string ClientVersion = "2.20261217.00.00";
         // found by the search in the restricted mode (SafeSearch.cs): good for Young, whether it is made for kids is not known
         public const string Allowed = "allowed";
-        public static bool Unknown(string audience) { return string.IsNullOrEmpty(audience) || (audience == Allowed && !Settings.Young); }
+        public static bool Unknown(string audience) { return string.IsNullOrEmpty(audience) || ((audience == Allowed || Songs.Is(audience)) && !Settings.Young); }
 
         public static string Detect(string id)
         {
@@ -163,9 +163,10 @@ namespace PotaTube
         }
 
         // A question to YouTube (next = the page of a video, search)
-        public static string Post(string what, string body)
+        public static string Post(string what, string body) { return PostTo("https://www.youtube.com", what, body); }
+        public static string PostTo(string site, string what, string body)
         {
-            string url = "https://www.youtube.com/youtubei/v1/" + what + "?prettyPrint=false";
+            string url = site + "/youtubei/v1/" + what + "?prettyPrint=false";
 #if TEST
             return TestNet.Post(url, body);
 #else
@@ -209,7 +210,8 @@ namespace PotaTube
 
         // May the video be offered in the current mode?
         //   Kids   only videos marked as made for kids
-        //   Young  what YouTube's restricted mode allows, without videos for the smallest (little-words) and without young-block words
+        //   Young  what YouTube's restricted mode allows, without videos for the smallest (little-words) and without young-block words;
+        //          songs only when YouTube Music does not mark them as explicit (Songs.cs)
         // When the mark cannot be recognized, only words decide, and Young becomes stricter, not looser.
         // channels a parent allowed (AllowedChannels) in the Kids mode
         // full-length fairy tales in the Kids mode: YouTube rarely marks films as made for kids, but the restricted mode allows them
@@ -225,7 +227,8 @@ namespace PotaTube
                     || (audience == "general" && AllowedChannels.Contains(channelId) && !Picker.Blocked(t));      // channels a parent allowed
             if (Picker.ForLittleOnes(t) || Picker.Blocked(t)) return false;
             if (string.IsNullOrEmpty(audience)) return Unavailable && Picker.LooksForKids(t);
-            return audience == "kids" || audience == "general" || audience == Allowed;
+            if (audience == "kids" || audience == Songs.Clean) return true;
+            return (audience == "general" || audience == Allowed) && !Picker.LooksLikeSong(t);      // a song waits until its lyrics are checked (Songs.cs)
         }
     }
 }
